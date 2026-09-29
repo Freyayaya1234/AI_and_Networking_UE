@@ -1,0 +1,53 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "PickupSpawner.h"
+#include "SkirmishPickup.h"
+#include "Components/BoxComponent.h"
+#include "Kismet/KismetMathLibrary.h"
+
+// Sets default values
+APickupSpawner::APickupSpawner()
+{
+ 	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
+	PrimaryActorTick.bCanEverTick = false;
+
+	SpawnArea = CreateDefaultSubobject<UBoxComponent>(TEXT("SpawnArea"));
+	SpawnArea->SetBoxExtent(FVector(1000.f, 1000.f, 32.f));
+	SpawnArea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RootComponent = SpawnArea;
+
+}
+
+// Called when the game starts or when spawned
+void APickupSpawner::BeginPlay()
+{
+	Super::BeginPlay();
+
+	GetWorldTimerManager().SetTimer(SpawnTimer, this, &APickupSpawner::SpawnPickup, SpawnInterval,true);
+}
+
+void APickupSpawner::SpawnPickup()
+{
+	if (SpawnableClasses.Num() == 0)
+	{
+		return;
+	}
+	const int32 Index = FMath::RandRange(0, SpawnableClasses.Num() - 1);
+	const FVector Location = UKismetMathLibrary::RandomPointInBoundingBox(SpawnArea->GetComponentLocation(), SpawnArea->GetScaledBoxExtent());
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	GetWorld()->SpawnActor<ASkirmishPickup>(SpawnableClasses[Index], Location, FRotator::ZeroRotator,Params);
+	
+}
+
+
+// Called every frame
+void APickupSpawner::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+}
+
