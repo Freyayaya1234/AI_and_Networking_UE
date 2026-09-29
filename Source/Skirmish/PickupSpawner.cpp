@@ -24,7 +24,11 @@ void APickupSpawner::BeginPlay()
 {
 	Super::BeginPlay();
 
-	GetWorldTimerManager().SetTimer(SpawnTimer, this, &APickupSpawner::SpawnPickup, SpawnInterval,true);
+	if (HasAuthority())
+	{
+		GetWorldTimerManager().SetTimer(SpawnTimer, this, &APickupSpawner::SpawnPickup, SpawnInterval, true);
+	}
+
 }
 
 void APickupSpawner::SpawnPickup()
