@@ -49,9 +49,9 @@ void APickupSpawner::SpawnPickup()
 
 
 // Called every frame
-void APickupSpawner::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
-}
+//void APickupSpawner::Tick(float DeltaTime)
+//{
+//	Super::Tick(DeltaTime);
+//
+//}
 
