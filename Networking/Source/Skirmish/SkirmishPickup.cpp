@@ -45,6 +45,8 @@ void ASkirmishPickup::OnTriggerOverlap(UPrimitiveComponent* OverlappedComp, AAct
 
 	if (ASkirmishCharacter* SkirmishChar = Cast<ASkirmishCharacter>(OtherActor))
 	{
+		SkirmishChar->AddPoints(Points);
+		SkirmishChar->AddAmmo(5);
 		Destroy();
 	}
 

@@ -10,7 +10,9 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
+#include "Net/UnrealNetwork.h" //Added from week 2 task 4
 #include "Components/TextRenderComponent.h" //Added from task 2
+#include "Kismet/KismetSystemLibrary.h" //Added from week 3 task 1
 #include "Skirmish.h"
 
 void ASkirmishCharacter::BeginPlay()
@@ -32,16 +34,29 @@ void ASkirmishCharacter::BeginPlay()
 
 }
 
+void ASkirmishCharacter::OnRep_Ammo()
+{
+	UpdateLabel();
+}
+
 ASkirmishCharacter::ASkirmishCharacter()
 {
-	//PrimaryActorTick.bCanEverTick = true;
-
+	//Role Label
 	RoleLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("RoleLabel"));
 	RoleLabel->SetupAttachment(RootComponent);
 	RoleLabel->SetRelativeLocation(FVector(0.f, 0.f, 150.f));
 	RoleLabel->SetRelativeRotation(FRotator(0.f, 180.f, 0.f));
 	RoleLabel->SetHorizontalAlignment(EHTA_Center);
 	RoleLabel->SetWorldSize(18.f);
+
+	//Points label
+	PointsLabel = CreateDefaultSubobject<UTextRenderComponent>(TEXT("PointsLabel"));
+	PointsLabel->SetupAttachment(RootComponent);
+	PointsLabel->SetRelativeLocation(FVector(0.f, 0.f, 110.f));
+	PointsLabel->SetRelativeRotation(FRotator(0.f, 180.f, 0.f));
+	PointsLabel->SetHorizontalAlignment(EHTA_Center);
+	PointsLabel->SetTextRenderColor(FColor::Yellow);
+	PointsLabel->SetText(FText::AsNumber(0));
 
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
@@ -79,6 +94,43 @@ ASkirmishCharacter::ASkirmishCharacter()
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
 }
 
+void ASkirmishCharacter::ClientShowHitMarker_Implementation(const FString& TargetName)
+{
+
+	UKismetSystemLibrary::PrintString(this, FString::Printf(TEXT("HIT %s!"), *TargetName), true, false, FLinearColor::Red, 2.f);
+
+}
+
+void ASkirmishCharacter::AddPoints(int32 Value)
+{
+
+	if (!HasAuthority()) {
+
+		return;
+	}
+
+	Points += Value;
+	// OnRep is NOT called automatically on the server in C++
+	UpdateLabel();
+
+}
+
+void ASkirmishCharacter::AddAmmo(int32 Amount)
+{
+	if (!HasAuthority()) return;
+	Ammo += Amount;
+	UpdateLabel();
+}
+
+void ASkirmishCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ASkirmishCharacter, Points);
+	DOREPLIFETIME_CONDITION(ASkirmishCharacter, Ammo, COND_OwnerOnly);
+
+}
+
 void ASkirmishCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	// Set up action bindings
@@ -94,11 +146,60 @@ void ASkirmishCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ASkirmishCharacter::Look);
+
+		// Fire
+		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &ASkirmishCharacter::Fire);
 	}
 	else
 	{
 		UE_LOG(LogSkirmish, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
 	}
+}
+
+void ASkirmishCharacter::Fire()
+{
+
+	UKismetSystemLibrary::PrintString(this, TEXT("Fire pressed"), true, true, FLinearColor::Green, 2.f);
+
+	// Local check - instant feedback, saves a pointless request
+	if (Ammo <= 0)
+	{
+		UKismetSystemLibrary::PrintString(this, TEXT("Out of ammo!"), true, false, FLinearColor::Yellow,
+			1.f);
+		return;
+	}
+	
+	// Ask the server to fire
+	ServerFire();
+
+}
+
+void ASkirmishCharacter::ServerFire_Implementation()
+{
+
+	UKismetSystemLibrary::PrintString(this, TEXT("ServerFire running"), true, true, FLinearColor::Yellow, 2.f);
+
+	// The server makes the real decision
+	const float Now = GetWorld()->GetTimeSeconds();
+	
+	if (!ProjectileClass || Ammo <= 0 || Now - LastFireTime < FireCooldown) {
+		
+		return;
+	}
+	
+	LastFireTime = Now;
+	Ammo--;
+	UpdateLabel(); // OnRep_Ammo does not run on the server
+
+	const FVector SpawnLocation = GetActorLocation() + GetActorForwardVector() * 100.f + FVector(0.f, 0.f, 40.f);
+	const FRotator SpawnRotation = GetActorRotation();
+
+	FActorSpawnParameters Params;
+	Params.Owner = this; // who fired
+	Params.Instigator = this; // used for damage later
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	GetWorld()->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, SpawnRotation, Params);
+
 }
 
 void ASkirmishCharacter::Move(const FInputActionValue& Value)
@@ -117,6 +218,16 @@ void ASkirmishCharacter::Look(const FInputActionValue& Value)
 
 	// route the input
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
+}
+
+void ASkirmishCharacter::OnRep_Points()
+{
+	UpdateLabel();
+}
+
+void ASkirmishCharacter::UpdateLabel()
+{
+	PointsLabel->SetText(FText::FromString(FString::Printf(TEXT("%d pts | %d ammo"), Points, Ammo)));
 }
 
 void ASkirmishCharacter::Tick(float DeltaSeconds)

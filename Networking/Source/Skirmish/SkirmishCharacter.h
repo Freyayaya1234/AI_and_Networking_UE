@@ -5,12 +5,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
+#include "SkirmishProjectile.h"
 #include "SkirmishCharacter.generated.h"
 
 class USpringArmComponent;
 class UCameraComponent;
 class UInputAction;
-class UTextRenderComponent; //Added from Task 2
+class UTextRenderComponent; //Added from task 2
+class ASkirmishProjectile; //Added from week 3 task 2
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -36,7 +38,6 @@ protected:
 
 	virtual void BeginPlay() override;
 
-
 	/** Jump Input Action */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* JumpAction;
@@ -53,26 +54,74 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* MouseLookAction;
 
+	//Fire Input Action
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	UInputAction* FireAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TSubclassOf<ASkirmishProjectile> ProjectileClass;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Ammo, VisibleAnywhere, Category = "Weapon")
+	int32 Ammo = 10;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	float FireCooldown = 0.25f;
+	// Server only - not replicated
+	float LastFireTime = -100.f;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Points, VisibleAnywhere, BlueprintReadOnly, Category = "Score")
+	int32 Points = 0;
+
+	UFUNCTION()
+	void OnRep_Ammo();
+
+
 public:
 
 	/** Constructor */
 	ASkirmishCharacter();
+
+	// Runs only on the client that owns this character
+	UFUNCTION(Client, Reliable)
+	void ClientShowHitMarker(const FString& TargetName);
+
+	/** Server only. Adds points to this player. */
+	void AddPoints(int32 Value);
+
+	void AddAmmo(int32 Amount);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
+	/** Called locally when the player presses Fire */
+	void Fire();
+
+	// Runs on the server
+	UFUNCTION(Server, Reliable)
+	void ServerFire();
+
 protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Debug")
 	TObjectPtr<UTextRenderComponent> RoleLabel;
+
+	UPROPERTY(VisibleAnywhere, Category = "Score")
+	TObjectPtr<UTextRenderComponent> PointsLabel;
 
 	/** Called for movement input */
 	void Move(const FInputActionValue& Value);
 
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
+
+	UFUNCTION()
+	void OnRep_Points();
+	
+	void UpdateLabel();
 
 public:
 
