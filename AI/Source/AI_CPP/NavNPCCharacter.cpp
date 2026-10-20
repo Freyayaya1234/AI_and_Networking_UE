@@ -5,6 +5,7 @@
 #include "NavAIController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "NavFilters/NavigationQueryFilter.h"
 
 // Sets default values
 ANavNPCCharacter::ANavNPCCharacter()
@@ -26,6 +27,11 @@ ANavNPCCharacter::ANavNPCCharacter()
 void ANavNPCCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Apply RVO avoidance settings
+	UCharacterMovementComponent* MoveComp = GetCharacterMovement();
+	MoveComp->AvoidanceConsiderationRadius = AvoidanceRadius;
+	MoveComp->SetAvoidanceEnabled(bUseAvoidance);
 	
 }
 

@@ -42,9 +42,18 @@ protected:
 	UPROPERTY(VisibleInstanceOnly, Category = "Targets")
 	FVector TargetLocation = FVector::ZeroVector;
 
+	// Draw the path each time a new move starts
+	UPROPERTY(EditAnywhere, Category = "Debug")
+	bool bDrawDebugPath = false;
+
+	UPROPERTY(EditAnywhere, Category = "Debug", meta = (EditCondition = "bDrawDebugPath"))
+	float DebugDrawTime = 3.0f;
+
 	// Equivalent of the MoveAI custom event
 	UFUNCTION(BlueprintCallable, Category = "AI")
 	void MoveAI();
+
+	void DrawDebugPath(class AAIController* AIC) const;
 
 
 public:	

@@ -4,6 +4,9 @@
 #include "Waypoint_NPC.h"
 #include "NPC_AIController.h"
 #include "AIController.h"
+#include "NavigationData.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
@@ -78,6 +81,12 @@ void AWaypoint_NPC::MoveAI()
 	{
 		ScheduleNextMove(RetryDelay);
 	}
+	else 
+	{
+		DrawDebugPath(AIC);
+	}
+
+
 
 }
 
@@ -102,6 +111,35 @@ void AWaypoint_NPC::OnMoveCompleted(FAIRequestID RequestID, EPathFollowingResult
 	const float Delay = (Result == EPathFollowingResult::Success) ? WaitTimeAtTarget : RetryDelay;
 	ScheduleNextMove(Delay);
 
+}
+
+void AWaypoint_NPC::DrawDebugPath(AAIController* AIC) const
+{
+	if (!bDrawDebugPath || !AIC)
+	{
+		return;
+	}
+	UPathFollowingComponent* PathComp = AIC->GetPathFollowingComponent();
+	if (!PathComp || !PathComp->GetPath().IsValid())
+	{
+		return;
+	}
+	const TArray<FNavPathPoint>& Points = PathComp->GetPath()->GetPathPoints();
+	// Draw a line between each path point
+	for (int32 i = 0; i + 1 < Points.Num(); ++i)
+	{
+		DrawDebugLine(GetWorld(), Points[i].Location, Points[i + 1].Location,
+			FColor::Yellow, false, DebugDrawTime, 0, 4.f);
+		DrawDebugSphere(GetWorld(), Points[i + 1].Location, 15.f, 8,
+			FColor::Orange, false, DebugDrawTime);
+	}
+	// Show which target was chosen
+	if (GEngine && CurrentTarget)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, DebugDrawTime, FColor::Cyan,
+			FString::Printf(TEXT("%s -> %s (%d points)"),
+				*GetName(), *CurrentTarget->GetName(), Points.Num()));
+	}
 }
 
 

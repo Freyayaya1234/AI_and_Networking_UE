@@ -34,7 +34,7 @@ void ANavAIController::MoveToGoal()
 		return;
 	}
 	// Equivalent of Move To Actor
-	const EPathFollowingRequestResult::Type Request = MoveToActor(NPC->GoalTarget);
+	const EPathFollowingRequestResult::Type Request = MoveToActor(NPC->GoalTarget, /*AcceptanceRadius*/ -1.f, /*bStopOnOverlap*/ true, /*bUsePathfinding*/ true, /*bCanStrafe*/ true, NPC->FilterClass);
 	if (Request == EPathFollowingRequestResult::Failed)
 	{
 		GetWorldTimerManager().SetTimer(RetryTimerHandle, this, &ANavAIController::MoveToGoal,
