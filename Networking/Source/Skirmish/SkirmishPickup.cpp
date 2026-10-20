@@ -3,6 +3,7 @@
 #include "SkirmishPickup.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "PickupReceiver.h"
 #include "SkirmishCharacter.h"
 
 // Sets default values
@@ -43,10 +44,10 @@ void ASkirmishPickup::BeginPlay()
 void ASkirmishPickup::OnTriggerOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
 
-	if (ASkirmishCharacter* SkirmishChar = Cast<ASkirmishCharacter>(OtherActor))
+	// Does this Actor implement the interface?
+	if (IPickupReceiver* Receiver = Cast<IPickupReceiver>(OtherActor))
 	{
-		SkirmishChar->AddPoints(Points);
-		SkirmishChar->AddAmmo(5);
+		Receiver->ReceivePickup(HealthAmount, AmmoAmount);
 		Destroy();
 	}
 

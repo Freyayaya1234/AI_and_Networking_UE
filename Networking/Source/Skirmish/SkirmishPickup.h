@@ -29,7 +29,10 @@ protected:
 	TObjectPtr<USphereComponent> Trigger;
 
 	UPROPERTY(EditAnywhere, Category = "Pickup")
-	int32 Points = 1;
+	int32 HealthAmount = 0;
+
+	UPROPERTY(EditAnywhere, Category = "Pickup")
+	int32 AmmoAmount = 5;
 
 	UFUNCTION()
 	void OnTriggerOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor,

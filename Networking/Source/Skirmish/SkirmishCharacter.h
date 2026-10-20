@@ -6,6 +6,7 @@
 #include "GameFramework/Character.h"
 #include "Logging/LogMacros.h"
 #include "SkirmishProjectile.h"
+#include "PickupReceiver.h"
 #include "SkirmishCharacter.generated.h"
 
 class USpringArmComponent;
@@ -21,8 +22,8 @@ DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
  *  A simple player-controllable third person character
  *  Implements a controllable orbiting camera
  */
-UCLASS(abstract)
-class ASkirmishCharacter : public ACharacter
+UCLASS(abstract, config = Game)
+class ASkirmishCharacter : public ACharacter, public IPickupReceiver
 {
 	GENERATED_BODY()
 
@@ -69,8 +70,8 @@ protected:
 	// Server only - not replicated
 	float LastFireTime = -100.f;
 
-	UPROPERTY(ReplicatedUsing = OnRep_Points, VisibleAnywhere, BlueprintReadOnly, Category = "Score")
-	int32 Points = 0;
+	/*UPROPERTY(ReplicatedUsing = OnRep_Points, VisibleAnywhere, BlueprintReadOnly, Category = "Score")
+	int32 Points = 0;*/
 
 	UFUNCTION()
 	void OnRep_Ammo();
@@ -86,11 +87,24 @@ public:
 	void ClientShowHitMarker(const FString& TargetName);
 
 	/** Server only. Adds points to this player. */
-	void AddPoints(int32 Value);
+	//void AddPoints(int32 Value);
 
 	void AddAmmo(int32 Amount);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	// IPickupReceiver
+	//virtual void ReceivePickup(int32 NewAmmo); //int32 NewPoints + Override removed
+
+	// IPickupReceiver
+	virtual void ReceivePickup(int32 HealthAmount, int32 AmmoAmount) override;
+
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,AController* EventInstigator, AActor* DamageCauser) override;
+	
+	/** Server only */
+	void Heal(int32 Amount);
+
+	bool IsDead() const { return Health <= 0.f; }
 
 protected:
 
@@ -104,13 +118,26 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerFire();
 
+	// Called when one of our projectiles hits something (server only)
+	UFUNCTION()
+	void HandleProjectileHit(AActor* HitActor, FVector Location);
+
 protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Debug")
 	TObjectPtr<UTextRenderComponent> RoleLabel;
 
-	UPROPERTY(VisibleAnywhere, Category = "Score")
-	TObjectPtr<UTextRenderComponent> PointsLabel;
+	UPROPERTY(VisibleAnywhere, Category = "Status")
+	TObjectPtr<UTextRenderComponent> StatusLabel;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Health")
+	float MaxHealth = 100.f;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Health, VisibleAnywhere, Category = "Health")
+	float Health = 100.f;
+
+	UFUNCTION()
+	void OnRep_Health();
 
 	/** Called for movement input */
 	void Move(const FInputActionValue& Value);
@@ -119,7 +146,7 @@ protected:
 	void Look(const FInputActionValue& Value);
 
 	UFUNCTION()
-	void OnRep_Points();
+	//void OnRep_Points();
 	
 	void UpdateLabel();
 

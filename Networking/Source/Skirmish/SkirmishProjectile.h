@@ -11,6 +11,8 @@ class USphereComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnProjectileHit, AActor*, HitActor, FVector, Location);
+
 UCLASS()
 class SKIRMISH_API ASkirmishProjectile : public AActor
 {
@@ -19,6 +21,10 @@ class SKIRMISH_API ASkirmishProjectile : public AActor
 public:	
 	// Sets default values for this actor's properties
 	ASkirmishProjectile();
+
+	// Broadcast on the server when the projectile hits something
+	UPROPERTY(BlueprintAssignable, Category = "Projectile")
+	FOnProjectileHit OnProjectileHit;
 
 protected:
 	// Called when the game starts or when spawned
@@ -35,6 +41,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
 	TObjectPtr<USoundBase> ImpactSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
+	float Damage = 20.f;
 
 	UFUNCTION()
 	void OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit);

@@ -4,7 +4,7 @@
 #include "SkirmishProjectile.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "SkirmishCharacter.h"
+//#include "SkirmishCharacter.h"
 #include "DrawDebugHelpers.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -79,20 +79,23 @@ void ASkirmishProjectile::OnHit(UPrimitiveComponent* HitComp, AActor* OtherActor
 {
 
 	UE_LOG(LogTemp, Warning, TEXT("Projectile hit %s"), *GetNameSafe(OtherActor));
-	
-	// Tell the shooter they hit a player
-	if (ASkirmishCharacter* HitCharacter = Cast<ASkirmishCharacter>(OtherActor)) {
 
-		if (ASkirmishCharacter* Shooter = Cast<ASkirmishCharacter>(GetOwner())) {
-
-			Shooter->ClientShowHitMarker(HitCharacter->GetName());
-		}
+	if (OtherActor && OtherActor != GetOwner())
+	{
+		// Instigator controller = the player who fired (set in ServerFire)
+		UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), this, nullptr);
 	}
+	
+	// Tell any listeners - the projectile does not care who they are
+	OnProjectileHit.Broadcast(OtherActor, Hit.ImpactPoint);
 	
 	MulticastImpact(Hit.ImpactPoint);
 
 	// Stop hitting things, then remove the projectile shortly after
-	Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	if (Collision)
+	{
+		Collision->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 	SetLifeSpan(0.2f);
 
 }
