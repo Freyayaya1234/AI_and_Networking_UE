@@ -106,6 +106,9 @@ public:
 
 	bool IsDead() const { return Health <= 0.f; }
 
+	/** Server only. */
+	void SetSkinMaterial(UMaterialInterface* NewMaterial);
+
 protected:
 
 	/** Initialize input action bindings */
@@ -121,6 +124,20 @@ protected:
 	// Called when one of our projectiles hits something (server only)
 	UFUNCTION()
 	void HandleProjectileHit(AActor* HitActor, FVector Location);
+
+	/** Runs on every machine. Turns the character into a ragdoll. */
+	void HandleDeath();
+
+	// Local only - stops HandleDeath running twice
+	bool bDeathHandled = false;
+
+	UPROPERTY(ReplicatedUsing = OnRep_SkinMaterial)
+	TObjectPtr<UMaterialInterface> SkinMaterial;
+
+	UFUNCTION()
+	void OnRep_SkinMaterial();
+
+	void ApplySkin();
 
 protected:
 

@@ -5,6 +5,7 @@
 #include "Engine/DamageEvents.h" //Added from week 4 task 1
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "SkirmishGameState.h" //Do not add core here
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/Controller.h"
@@ -14,6 +15,7 @@
 #include "Net/UnrealNetwork.h" //Added from week 2 task 4
 #include "Components/TextRenderComponent.h" //Added from task 2
 #include "Kismet/KismetSystemLibrary.h" //Added from week 3 task 1
+#include "SkirmishGameMode.h"
 #include "Skirmish.h"
 
 void ASkirmishCharacter::BeginPlay()
@@ -38,6 +40,29 @@ void ASkirmishCharacter::BeginPlay()
 void ASkirmishCharacter::OnRep_Ammo()
 {
 	UpdateLabel();
+}
+
+void ASkirmishCharacter::SetSkinMaterial(UMaterialInterface* NewMaterial)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	SkinMaterial = NewMaterial;
+	ApplySkin(); // server does not receive OnRep
+}
+
+void ASkirmishCharacter::OnRep_SkinMaterial()
+{
+	ApplySkin();
+}
+
+void ASkirmishCharacter::ApplySkin()
+{
+	if (SkinMaterial)
+	{
+		GetMesh()->SetMaterial(0, SkinMaterial);
+	}
 }
 
 ASkirmishCharacter::ASkirmishCharacter()
@@ -133,6 +158,7 @@ void ASkirmishCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	/*DOREPLIFETIME(ASkirmishCharacter, Points);*/
 	DOREPLIFETIME_CONDITION(ASkirmishCharacter, Ammo, COND_OwnerOnly);
 	DOREPLIFETIME(ASkirmishCharacter, Health);
+	DOREPLIFETIME(ASkirmishCharacter, SkinMaterial);
 
 }
 
@@ -158,10 +184,34 @@ float ASkirmishCharacter::TakeDamage(float DamageAmount, FDamageEvent const& Dam
 		return 0.f;
 	}
 
+	UWorld* World = GetWorld();
+	const ASkirmishGameState* SkirmishGameState = World ? World->GetGameState<ASkirmishGameState>() :nullptr;
+	
+	if (SkirmishGameState && !SkirmishGameState->CanDealDamage())
+	{
+		return 0.f;
+	}
+
 	const float Applied = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
 	
 	Health = FMath::Clamp(Health - Applied, 0.f, MaxHealth);
 	UpdateLabel(); // OnRep_Health does not run on the server
+	
+	if (IsDead())
+	{
+		HandleDeath(); // server does not get OnRep_Health
+
+		// GameMode only exists on the server
+		//UWorld* World = GetWorld();
+		if (World)
+		{
+			if (ASkirmishGameMode* GameMode = World->GetAuthGameMode<ASkirmishGameMode>())
+			{
+				GameMode->PlayerEliminated(this, GetController(), EventInstigator);
+			}
+		}
+	}
+	
 	return Applied;
 	
 }
@@ -249,8 +299,20 @@ void ASkirmishCharacter::ServerFire_Implementation()
 		return;
 	}
 
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const ASkirmishGameState* SkirmishGameState = World->GetGameState<ASkirmishGameState>();
+	
+	if (SkirmishGameState && !SkirmishGameState->CanFire())
+	{
+		return;
+	}
+
 	// The server makes the real decision
-	const float Now = GetWorld()->GetTimeSeconds();
+	const float Now = World->GetTimeSeconds();
 	
 	if (!ProjectileClass || Ammo <= 0 || Now - LastFireTime < FireCooldown) {
 		
@@ -270,7 +332,7 @@ void ASkirmishCharacter::ServerFire_Implementation()
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	//GetWorld()->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, SpawnRotation, Params);
 
-	ASkirmishProjectile* Projectile = GetWorld()->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, GetActorRotation(), Params);
+	ASkirmishProjectile* Projectile = World->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, GetActorRotation(), Params);
 	if (Projectile)
 	{
 		// Equivalent of Bind Event to OnProjectileHit
@@ -283,6 +345,11 @@ void ASkirmishCharacter::OnRep_Health()
 {
 
 	UpdateLabel();
+
+	if (IsDead())
+	{
+		HandleDeath();
+	}
 
 }
 
@@ -370,4 +437,34 @@ void ASkirmishCharacter::DoJumpEnd()
 {
 	// signal the character to stop jumping
 	StopJumping();
+}
+
+void ASkirmishCharacter::HandleDeath()
+{
+	if (bDeathHandled)
+	{
+		return;
+	}
+	bDeathHandled = true;
+	
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->DisableMovement();
+	}
+	
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+	
+	if (USkeletalMeshComponent* CharacterMesh = GetMesh())
+	{
+		CharacterMesh->SetCollisionProfileName(TEXT("Ragdoll"));
+		CharacterMesh->SetSimulatePhysics(true);
+	}
+	
+	if (StatusLabel)
+	{
+		StatusLabel->SetVisibility(false);
+	}
 }
