@@ -20,6 +20,7 @@ void USkirmishHUDWidget::NativeConstruct()
 	if (USkirmishEventSubsystem* Events = World->GetSubsystem<USkirmishEventSubsystem>())
 	{
 		Events->OnElimination.AddDynamic(this, &USkirmishHUDWidget::HandleElimination);
+		Events->OnLocalAmmoChanged.AddDynamic(this, &USkirmishHUDWidget::HandleAmmoChanged);
 	}
 	
 	// Refresh the phase and scoreboard 4 times per second
@@ -39,10 +40,19 @@ void USkirmishHUDWidget::NativeDestruct()
 		if (USkirmishEventSubsystem* Events = World->GetSubsystem<USkirmishEventSubsystem>())
 		{
 			Events->OnElimination.RemoveDynamic(this, &USkirmishHUDWidget::HandleElimination);
+			Events->OnLocalAmmoChanged.RemoveDynamic(this, &USkirmishHUDWidget::HandleAmmoChanged);
 		}
 	}
 	
 	Super::NativeDestruct();
+}
+
+void USkirmishHUDWidget::HandleAmmoChanged(int32 Ammo)
+{
+	if (AmmoText)
+	{
+		AmmoText->SetText(FText::AsNumber(Ammo));
+	}
 }
 
 void USkirmishHUDWidget::UpdateMatchInfo()

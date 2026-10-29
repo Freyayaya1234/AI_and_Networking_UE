@@ -16,6 +16,7 @@
 #include "Components/TextRenderComponent.h" //Added from task 2
 #include "Kismet/KismetSystemLibrary.h" //Added from week 3 task 1
 #include "SkirmishGameMode.h"
+#include "SkirmishWeapon.h"
 #include "Skirmish.h"
 
 void ASkirmishCharacter::BeginPlay()
@@ -30,17 +31,68 @@ void ASkirmishCharacter::BeginPlay()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s : BeginPlay on CLIENT"), *GetName());
 	}
+	
 	if (IsLocallyControlled())
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s : I am the local player"), *GetName());
 	}
 
+	if (HasAuthority())
+	{
+		SpawnDefaultWeapon();
+	}
+
 }
 
-void ASkirmishCharacter::OnRep_Ammo()
+void ASkirmishCharacter::SpawnDefaultWeapon()
 {
-	UpdateLabel();
+	UWorld* World = GetWorld();
+	if (!World || !DefaultWeaponClass)
+	{
+		return;
+	}
+	
+	FActorSpawnParameters Params;
+	Params.Owner = this; // ownership chain : Controller ? Character ? Weapon
+	Params.Instigator = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	
+	CurrentWeapon = World->SpawnActor<ASkirmishWeapon>(DefaultWeaponClass, GetActorTransform(), Params);
+	AttachWeapon(); // server does not get OnRep_CurrentWeapon
 }
+
+void ASkirmishCharacter::OnRep_CurrentWeapon()
+{
+	AttachWeapon();
+}
+
+void ASkirmishCharacter::AttachWeapon()
+{
+	USkeletalMeshComponent* CharacterMesh = GetMesh();
+	if (!CurrentWeapon || !CharacterMesh)
+	{
+		return;
+	}
+	CurrentWeapon->AttachToComponent(CharacterMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponSocketName);
+	
+	// Show the new weapon's ammo (only does something for the local player)
+	CurrentWeapon->NotifyAmmoChanged();
+}
+
+void ASkirmishCharacter::Destroyed()
+{
+	// The weapon is a separate Actor - remove it with its owner
+	if (HasAuthority() && CurrentWeapon)
+	{
+		CurrentWeapon->Destroy();
+	}
+	Super::Destroyed();
+}
+
+//void ASkirmishCharacter::OnRep_Ammo()
+//{
+//	UpdateLabel();
+//}
 
 void ASkirmishCharacter::SetSkinMaterial(UMaterialInterface* NewMaterial)
 {
@@ -85,7 +137,7 @@ ASkirmishCharacter::ASkirmishCharacter()
 		StatusLabel->SetRelativeRotation(FRotator(0.f, 180.f, 0.f));
 		StatusLabel->SetHorizontalAlignment(EHTA_Center);
 		StatusLabel->SetTextRenderColor(FColor::Yellow);
-		//StatusLabel->SetText(FText::AsNumber(0));
+		StatusLabel->SetText(FText::AsNumber(0)); //Testing this for lesson 1 w5
 
 	}
 
@@ -94,12 +146,12 @@ ASkirmishCharacter::ASkirmishCharacter()
 		
 	// Don't rotate when the controller rotates. Let that just affect the camera.
 	bUseControllerRotationPitch = false;
-	bUseControllerRotationYaw = false;
+	bUseControllerRotationYaw = true; // Face the camera direction instead of the movement direction
 	bUseControllerRotationRoll = false;
 
 	// Configure character movement
-	GetCharacterMovement()->bOrientRotationToMovement = true;
-	GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
+	/*GetCharacterMovement()->bOrientRotationToMovement = true;
+	GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);*/
 
 	// Note: For faster iteration times these variables, and many more, can be tweaked in the Character Blueprint
 	// instead of recompiling to adjust them
@@ -113,13 +165,25 @@ ASkirmishCharacter::ASkirmishCharacter()
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.0f;
+	//CameraBoom->TargetArmLength = 400.0f;
 	CameraBoom->bUsePawnControlRotation = true;
 
 	// Create a follow camera
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (Movement)
+	{
+		Movement->bOrientRotationToMovement = false;
+	}
+	// Closer camera, offset over the right shoulder
+	if (CameraBoom)
+	{
+		CameraBoom->TargetArmLength = 250.f;
+		CameraBoom->SocketOffset = FVector(0.f, 60.f, 60.f);
+	}
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
 	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
@@ -144,21 +208,23 @@ void ASkirmishCharacter::ClientShowHitMarker_Implementation(const FString& Targe
 //
 //}
 
-void ASkirmishCharacter::AddAmmo(int32 Amount)
-{
-	if (!HasAuthority()) return;
-	Ammo += Amount;
-	UpdateLabel();
-}
+//void ASkirmishCharacter::AddAmmo(int32 Amount)
+//{
+//	if (!HasAuthority()) return;
+//	Ammo += Amount;
+//	UpdateLabel();
+//}
 
 void ASkirmishCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	/*DOREPLIFETIME(ASkirmishCharacter, Points);*/
-	DOREPLIFETIME_CONDITION(ASkirmishCharacter, Ammo, COND_OwnerOnly);
+	//DOREPLIFETIME_CONDITION(ASkirmishCharacter, Ammo, COND_OwnerOnly);
 	DOREPLIFETIME(ASkirmishCharacter, Health);
 	DOREPLIFETIME(ASkirmishCharacter, SkinMaterial);
+	DOREPLIFETIME(ASkirmishCharacter, CurrentWeapon);
+	DOREPLIFETIME_CONDITION(ASkirmishCharacter, bIsAiming, COND_SkipOwner);
 
 }
 
@@ -168,11 +234,10 @@ void ASkirmishCharacter::ReceivePickup(int32 HealthAmount, int32 AmmoAmount)
 	{
 		Heal(HealthAmount);
 	}
-	if (AmmoAmount > 0)
+	if (AmmoAmount > 0 && CurrentWeapon)
 	{
-		AddAmmo(AmmoAmount);
+		CurrentWeapon->AddAmmo(AmmoAmount);
 	}
-
 }
 
 float ASkirmishCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
@@ -254,6 +319,10 @@ void ASkirmishCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 
 		// Fire
 		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &ASkirmishCharacter::Fire);
+
+		// Aim - hold Right Mouse Button
+		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &ASkirmishCharacter::StartAiming);
+		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &ASkirmishCharacter::StopAiming);
 	}
 	else
 	{
@@ -263,20 +332,18 @@ void ASkirmishCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 
 void ASkirmishCharacter::Fire()
 {
-
-	UKismetSystemLibrary::PrintString(this, TEXT("Fire pressed"), true, true, FLinearColor::Green, 2.f);
-
-	// Local check - instant feedback, saves a pointless request
-	if (Ammo <= 0)
+	if (!CurrentWeapon)
 	{
-		UKismetSystemLibrary::PrintString(this, TEXT("Out of ammo!"), true, false, FLinearColor::Yellow,
-			1.f);
 		return;
 	}
 	
-	// Ask the server to fire
-	ServerFire();
-
+	// Local check - instant feedback (the ammo is replicated to the owner)
+	if (CurrentWeapon->GetAmmo() <= 0)
+	{
+		UKismetSystemLibrary::PrintString(this, TEXT("Out of ammo!"), true, false, FLinearColor::Yellow, 1.f);
+		return;
+	}
+	ServerFire(GetAimTarget());
 }
 
 void ASkirmishCharacter::HandleProjectileHit(AActor* HitActor, FVector Location)
@@ -289,12 +356,9 @@ void ASkirmishCharacter::HandleProjectileHit(AActor* HitActor, FVector Location)
 
 }
 
-void ASkirmishCharacter::ServerFire_Implementation()
+void ASkirmishCharacter::ServerFire_Implementation(FVector_NetQuantize AimTarget)
 {
-
-	UKismetSystemLibrary::PrintString(this, TEXT("ServerFire running"), true, true, FLinearColor::Yellow, 2.f);
-
-	if (IsDead())
+	if (IsDead() || !CurrentWeapon || !ProjectileClass)
 	{
 		return;
 	}
@@ -304,41 +368,40 @@ void ASkirmishCharacter::ServerFire_Implementation()
 	{
 		return;
 	}
+
 	const ASkirmishGameState* SkirmishGameState = World->GetGameState<ASkirmishGameState>();
-	
 	if (SkirmishGameState && !SkirmishGameState->CanFire())
 	{
 		return;
 	}
 
-	// The server makes the real decision
-	const float Now = World->GetTimeSeconds();
-	
-	if (!ProjectileClass || Ammo <= 0 || Now - LastFireTime < FireCooldown) {
-		
+	// Never trust the client : the target must be roughly where this player is looking
+	const FVector ToTarget = (FVector(AimTarget) - GetActorLocation()).GetSafeNormal();
+	if (FVector::DotProduct(ToTarget, GetBaseAimRotation().Vector()) < 0.5f)
+	{
 		return;
 	}
-	
-	LastFireTime = Now;
-	Ammo--;
-	UpdateLabel(); // OnRep_Ammo does not run on the server
 
-	const FVector SpawnLocation = GetActorLocation() + GetActorForwardVector() * 100.f + FVector(0.f, 0.f, 40.f);
-	const FRotator SpawnRotation = GetActorRotation();
-
-	FActorSpawnParameters Params;
-	Params.Owner = this; // who fired
-	Params.Instigator = this; // used for damage later
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	//GetWorld()->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, SpawnRotation, Params);
-
-	ASkirmishProjectile* Projectile = World->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, GetActorRotation(), Params);
-	if (Projectile)
+	USceneComponent* Muzzle = CurrentWeapon->GetMuzzle();
+	if (!Muzzle || !CurrentWeapon->CanFire())
 	{
-		// Equivalent of Bind Event to OnProjectileHit
-		Projectile->OnProjectileHit.AddDynamic(this, &ASkirmishCharacter::HandleProjectileHit);
+		return;
 	}
 
+	CurrentWeapon->ConsumeAmmo();
+	const FVector SpawnLocation = Muzzle->GetComponentLocation();
+	const FRotator SpawnRotation = (FVector(AimTarget) - SpawnLocation).Rotation();
+	
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.Instigator = this;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	
+	ASkirmishProjectile* Projectile = World->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, SpawnRotation, Params);
+	if (Projectile)
+	{
+		Projectile->OnProjectileHit.AddDynamic(this, &ASkirmishCharacter::HandleProjectileHit);
+	}
 }
 
 void ASkirmishCharacter::OnRep_Health()
@@ -378,11 +441,22 @@ void ASkirmishCharacter::Look(const FInputActionValue& Value)
 
 void ASkirmishCharacter::UpdateLabel()
 {
-	//StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%d ammo"), Ammo))); //Points, %d pts | -> removed
 	if (StatusLabel)
 	{
-		StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%.0f HP | %d ammo"), Health, Ammo)));
+		StatusLabel->SetText(FText::FromString(FString::Printf(TEXT("%.0f HP"), Health))); //it works but only after picking up a health pickup. Need to fix this so it works on spawn as well
 	}
+}
+
+void ASkirmishCharacter::NotifyControllerChanged()
+{
+	Super::NotifyControllerChanged();
+
+	// Possession has finished - now the HUD can be told about our ammo
+	if (CurrentWeapon)
+	{
+		CurrentWeapon->NotifyAmmoChanged();
+	}
+
 }
 
 void ASkirmishCharacter::Tick(float DeltaSeconds)
@@ -392,6 +466,12 @@ void ASkirmishCharacter::Tick(float DeltaSeconds)
 
 	const FString Local = UEnum::GetValueAsString(GetLocalRole());
 	const FString Remote = UEnum::GetValueAsString(GetRemoteRole());
+
+	if (IsLocallyControlled() && FollowCamera)
+	{
+		const float TargetFOV = bIsAiming ? AimFOV : DefaultFOV;
+		FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, TargetFOV, DeltaSeconds, FOVInterpSpeed));
+	}
 
 	RoleLabel->SetText(FText::FromString(FString::Printf(TEXT("Local: %s\nRemote: %s"), *Local, *Remote)));
 
@@ -467,4 +547,75 @@ void ASkirmishCharacter::HandleDeath()
 	{
 		StatusLabel->SetVisibility(false);
 	}
+}
+
+void ASkirmishCharacter::StartAiming()
+{
+	SetAiming(true);
+}
+
+void ASkirmishCharacter::StopAiming()
+{
+	SetAiming(false);
+}
+
+void ASkirmishCharacter::SetAiming(bool bNewAiming)
+{
+	if (IsDead())
+	{
+		return;
+	}
+	// 1. Change it locally straight away - no waiting for the server
+	bIsAiming = bNewAiming;
+	ApplyAimingState();
+	// 2. Tell the server
+	if (!HasAuthority())
+	{
+		ServerSetAiming(bNewAiming);
+	}
+}
+
+void ASkirmishCharacter::ServerSetAiming_Implementation(bool bNewAiming)
+{
+	bIsAiming = bNewAiming;
+	ApplyAimingState();
+}
+
+void ASkirmishCharacter::OnRep_IsAiming()
+{
+	ApplyAimingState();
+}
+
+void ASkirmishCharacter::ApplyAimingState()
+{
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->MaxWalkSpeed = bIsAiming ? AimWalkSpeed : WalkSpeed;
+	}
+}
+
+FVector ASkirmishCharacter::GetAimTarget() const
+{
+	UWorld* World = GetWorld();
+	if (!World || !FollowCamera)
+	{
+		return GetActorLocation() + GetActorForwardVector() * 10000.f;
+	}
+	const FVector Start = FollowCamera->GetComponentLocation();
+	const FVector End = Start + FollowCamera->GetForwardVector() * 10000.f;
+	
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+
+	if (CurrentWeapon)
+	{
+		Params.AddIgnoredActor(CurrentWeapon);
+	}
+
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Weapon, Params))
+	{
+		return Hit.ImpactPoint;
+	}
+	return End;
 }

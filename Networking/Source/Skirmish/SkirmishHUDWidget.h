@@ -31,6 +31,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Kill Feed")
 	int32 MaxFeedLines = 5;
 
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UTextBlock> AmmoText;
+
 private:
 
 	/** Reads the GameState and updates the phase and scoreboard */
@@ -39,6 +42,10 @@ private:
 	/** Subscriber for the event bus - must be a UFUNCTION */
 	UFUNCTION()
 	void HandleElimination(const FString& KillerName, const FString& VictimName);
+
+	/** Subscriber for OnLocalAmmoChanged - must be a UFUNCTION */
+	UFUNCTION()
+	void HandleAmmoChanged(int32 Ammo);
 
 	TArray<FString> FeedLines;
 

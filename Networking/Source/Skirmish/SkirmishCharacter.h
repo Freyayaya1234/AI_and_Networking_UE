@@ -7,6 +7,7 @@
 #include "Logging/LogMacros.h"
 #include "SkirmishProjectile.h"
 #include "PickupReceiver.h"
+#include "WeaponHolder.h" //Added in week 5 L1
 #include "SkirmishCharacter.generated.h"
 
 class USpringArmComponent;
@@ -14,6 +15,7 @@ class UCameraComponent;
 class UInputAction;
 class UTextRenderComponent; //Added from task 2
 class ASkirmishProjectile; //Added from week 3 task 2
+class ASkirmishWeapon;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -23,7 +25,7 @@ DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
  *  Implements a controllable orbiting camera
  */
 UCLASS(abstract, config = Game)
-class ASkirmishCharacter : public ACharacter, public IPickupReceiver
+class ASkirmishCharacter : public ACharacter, public IPickupReceiver, public IWeaponHolder
 {
 	GENERATED_BODY()
 
@@ -59,22 +61,25 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
 	UInputAction* FireAction;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> AimAction;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
 	TSubclassOf<ASkirmishProjectile> ProjectileClass;
 
-	UPROPERTY(ReplicatedUsing = OnRep_Ammo, VisibleAnywhere, Category = "Weapon")
-	int32 Ammo = 10;
+	/*UPROPERTY(ReplicatedUsing = OnRep_Ammo, VisibleAnywhere, Category = "Weapon")
+	int32 Ammo = 10;*/
 
-	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
-	float FireCooldown = 0.25f;
+	//UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	//float FireCooldown = 0.25f;
 	// Server only - not replicated
-	float LastFireTime = -100.f;
+	//float LastFireTime = -100.f;
 
 	/*UPROPERTY(ReplicatedUsing = OnRep_Points, VisibleAnywhere, BlueprintReadOnly, Category = "Score")
 	int32 Points = 0;*/
 
-	UFUNCTION()
-	void OnRep_Ammo();
+	/*UFUNCTION()
+	void OnRep_Ammo();*/
 
 
 public:
@@ -89,7 +94,7 @@ public:
 	/** Server only. Adds points to this player. */
 	//void AddPoints(int32 Value);
 
-	void AddAmmo(int32 Amount);
+	//void AddAmmo(int32 Amount);
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -109,6 +114,13 @@ public:
 	/** Server only. */
 	void SetSkinMaterial(UMaterialInterface* NewMaterial);
 
+	virtual void Destroyed() override;
+
+	// IWeaponHolder
+	virtual ASkirmishWeapon* GetCurrentWeapon() const override { return CurrentWeapon; }
+
+	bool IsAiming() const { return bIsAiming; }
+
 protected:
 
 	/** Initialize input action bindings */
@@ -119,7 +131,7 @@ protected:
 
 	// Runs on the server
 	UFUNCTION(Server, Reliable)
-	void ServerFire();
+	void ServerFire(FVector_NetQuantize AimTarget);
 
 	// Called when one of our projectiles hits something (server only)
 	UFUNCTION()
@@ -138,6 +150,25 @@ protected:
 	void OnRep_SkinMaterial();
 
 	void ApplySkin();
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TSubclassOf<ASkirmishWeapon> DefaultWeaponClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	FName WeaponSocketName = TEXT("WeaponSocket");
+
+	// Everyone needs to know which weapon this character holds
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentWeapon, VisibleAnywhere, Category = "Weapon")
+	TObjectPtr<ASkirmishWeapon> CurrentWeapon;
+
+	UFUNCTION()
+	void OnRep_CurrentWeapon();
+
+	/** Server only */
+	void SpawnDefaultWeapon();
+
+	/** Runs on every machine */
+	void AttachWeapon();
 
 protected:
 
@@ -162,10 +193,45 @@ protected:
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
 
-	UFUNCTION()
+	//UFUNCTION()
 	//void OnRep_Points();
 	
 	void UpdateLabel();
+
+	virtual void NotifyControllerChanged() override;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Aiming")
+	float WalkSpeed = 500.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Aiming")
+	float AimWalkSpeed = 250.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Aiming")
+	float DefaultFOV = 90.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Aiming")
+	float AimFOV = 60.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Aiming")
+	float FOVInterpSpeed = 10.f;
+
+	UPROPERTY(ReplicatedUsing = OnRep_IsAiming, VisibleAnywhere, Category = "Aiming")
+	bool bIsAiming = false;
+
+	UFUNCTION()
+	void OnRep_IsAiming();
+	void StartAiming();
+	void StopAiming();
+	void SetAiming(bool bNewAiming);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetAiming(bool bNewAiming);
+
+	/** Runs on every machine - applies the effects of bIsAiming */
+	void ApplyAimingState();
+
+	/** Owning client only - where the crosshair points */
+	FVector GetAimTarget() const;
 
 public:
 
