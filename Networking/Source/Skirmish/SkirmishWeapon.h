@@ -7,7 +7,10 @@
 #include "SkirmishWeapon.generated.h"
 #define ECC_Weapon ECC_GameTraceChannel1 // Project Settings ? Collision ? Trace Channel "Weapon"
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeaponHit, AActor*, HitActor, FVector, Location);
+
 class UStaticMeshComponent;
+class USoundBase; //Added in lesson 3 W5
 
 UCLASS()
 class SKIRMISH_API ASkirmishWeapon : public AActor
@@ -38,6 +41,15 @@ public:
 	/** Tells the HUD on this machine about the ammo - through the event bus */
 	void NotifyAmmoChanged() const;
 
+	/** Server only. Traces from the muzzle towards the target. */
+	void Fire(const FVector& AimTarget, bool bAiming);
+
+	bool IsAutomatic() const { return bAutomatic; }
+
+	/** Server only - something was hit */
+	UPROPERTY(BlueprintAssignable, Category = "Weapon")
+	FOnWeaponHit OnWeaponHit;
+
 protected:
 	virtual void BeginPlay() override;
 	
@@ -61,6 +73,32 @@ protected:
 	
 	UFUNCTION()
 	void OnRep_Ammo();
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	bool bAutomatic = true;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	float Damage = 15.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	float Range = 10000.f;
+
+	// Spread in degrees
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	float HipSpread = 2.5f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	float AimSpread = 0.5f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Effects")
+	TObjectPtr<USoundBase> FireSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Effects")
+	TObjectPtr<USoundBase> ImpactSound;
+
+	// Cosmetic only - Unreliable is fine
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastFireEffects(FVector_NetQuantize TraceEnd, bool bHit);
 
 private:
 	// Server only - not replicated

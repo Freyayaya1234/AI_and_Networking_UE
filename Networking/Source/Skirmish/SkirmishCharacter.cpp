@@ -59,6 +59,14 @@ void ASkirmishCharacter::SpawnDefaultWeapon()
 	
 	CurrentWeapon = World->SpawnActor<ASkirmishWeapon>(DefaultWeaponClass, GetActorTransform(), Params);
 	AttachWeapon(); // server does not get OnRep_CurrentWeapon
+
+	CurrentWeapon = World->SpawnActor<ASkirmishWeapon>(DefaultWeaponClass, GetActorTransform(), Params);
+	if (CurrentWeapon)
+	{
+		// Same Observer pattern as the projectile in Week 3
+		CurrentWeapon->OnWeaponHit.AddDynamic(this, &ASkirmishCharacter::HandleWeaponHit);
+	}
+	AttachWeapon(); // server does not get OnRep_CurrentWeapon
 }
 
 void ASkirmishCharacter::OnRep_CurrentWeapon()
@@ -317,8 +325,9 @@ void ASkirmishCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ASkirmishCharacter::Look);
 
-		// Fire
-		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &ASkirmishCharacter::Fire);
+		// Fire - press to fire, hold for automatic weapons
+		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &ASkirmishCharacter::StartFire);
+		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Completed, this, &ASkirmishCharacter::StopFire);
 
 		// Aim - hold Right Mouse Button
 		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &ASkirmishCharacter::StartAiming);
@@ -346,7 +355,23 @@ void ASkirmishCharacter::Fire()
 	ServerFire(GetAimTarget());
 }
 
-void ASkirmishCharacter::HandleProjectileHit(AActor* HitActor, FVector Location)
+void ASkirmishCharacter::StartFire()
+{
+	Fire();
+	// Keep firing while the button is held - at the weapon's own rate
+	if (CurrentWeapon && CurrentWeapon->IsAutomatic())
+	{
+		GetWorldTimerManager().SetTimer(AutoFireTimer, this, &ASkirmishCharacter::Fire,
+			CurrentWeapon->GetTimeBetweenShots(), true);
+	}
+}
+
+void ASkirmishCharacter::StopFire()
+{
+	GetWorldTimerManager().ClearTimer(AutoFireTimer);
+}
+
+void ASkirmishCharacter::HandleWeaponHit(AActor* HitActor, FVector Location)
 {
 	// Any pawn counts as a hit - players now, AI later
 	if (Cast<APawn>(HitActor))
@@ -358,7 +383,7 @@ void ASkirmishCharacter::HandleProjectileHit(AActor* HitActor, FVector Location)
 
 void ASkirmishCharacter::ServerFire_Implementation(FVector_NetQuantize AimTarget)
 {
-	if (IsDead() || !CurrentWeapon || !ProjectileClass)
+	if (IsDead() || !CurrentWeapon)
 	{
 		return;
 	}
@@ -381,27 +406,7 @@ void ASkirmishCharacter::ServerFire_Implementation(FVector_NetQuantize AimTarget
 	{
 		return;
 	}
-
-	USceneComponent* Muzzle = CurrentWeapon->GetMuzzle();
-	if (!Muzzle || !CurrentWeapon->CanFire())
-	{
-		return;
-	}
-
-	CurrentWeapon->ConsumeAmmo();
-	const FVector SpawnLocation = Muzzle->GetComponentLocation();
-	const FRotator SpawnRotation = (FVector(AimTarget) - SpawnLocation).Rotation();
-	
-	FActorSpawnParameters Params;
-	Params.Owner = this;
-	Params.Instigator = this;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	
-	ASkirmishProjectile* Projectile = World->SpawnActor<ASkirmishProjectile>(ProjectileClass, SpawnLocation, SpawnRotation, Params);
-	if (Projectile)
-	{
-		Projectile->OnProjectileHit.AddDynamic(this, &ASkirmishCharacter::HandleProjectileHit);
-	}
+	CurrentWeapon->Fire(AimTarget, bIsAiming);
 }
 
 void ASkirmishCharacter::OnRep_Health()
@@ -526,6 +531,7 @@ void ASkirmishCharacter::HandleDeath()
 		return;
 	}
 	bDeathHandled = true;
+	GetWorldTimerManager().ClearTimer(AutoFireTimer);
 	
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{

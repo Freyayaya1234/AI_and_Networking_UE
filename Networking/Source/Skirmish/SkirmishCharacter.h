@@ -64,8 +64,8 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInputAction> AimAction;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
-	TSubclassOf<ASkirmishProjectile> ProjectileClass;
+	/*UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TSubclassOf<ASkirmishProjectile> ProjectileClass;*/
 
 	/*UPROPERTY(ReplicatedUsing = OnRep_Ammo, VisibleAnywhere, Category = "Weapon")
 	int32 Ammo = 10;*/
@@ -134,8 +134,18 @@ protected:
 	void ServerFire(FVector_NetQuantize AimTarget);
 
 	// Called when one of our projectiles hits something (server only)
+	/*UFUNCTION()
+	void HandleProjectileHit(AActor* HitActor, FVector Location);*/
+
+	// Called on the server when our weapon hits something
 	UFUNCTION()
-	void HandleProjectileHit(AActor* HitActor, FVector Location);
+	void HandleWeaponHit(AActor* HitActor, FVector Location);
+	
+	void StartFire();
+	
+	void StopFire();
+	
+	FTimerHandle AutoFireTimer;
 
 	/** Runs on every machine. Turns the character into a ragdoll. */
 	void HandleDeath();

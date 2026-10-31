@@ -5,6 +5,8 @@
 #include "SkirmishEventSubsystem.h"
 #include "Components/StaticMeshComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "Kismet/GameplayStatics.h"
+#include "DrawDebugHelpers.h"
 
 // Sets default values
 ASkirmishWeapon::ASkirmishWeapon()
@@ -108,6 +110,67 @@ void ASkirmishWeapon::NotifyAmmoChanged() const
 	if (SkirmishEvent)
 	{
 		SkirmishEvent->OnLocalAmmoChanged.Broadcast(Ammo);
+	}
+}
+
+void ASkirmishWeapon::Fire(const FVector& AimTarget, bool bAiming)
+{
+	UWorld* World = GetWorld();
+	if (!HasAuthority() || !World || !Muzzle || !CanFire())
+	{
+		return;
+	}
+	ConsumeAmmo();
+	
+	// Random direction inside a cone - tighter when aiming
+	const FVector Start = Muzzle->GetComponentLocation();
+	const FVector AimDirection = (AimTarget - Start).GetSafeNormal();
+	
+	const float Spread = bAiming ? AimSpread : HipSpread;
+	const FVector ShotDirection = FMath::VRandCone(AimDirection, FMath::DegreesToRadians(Spread));
+	const FVector End = Start + ShotDirection * Range;
+	
+	FCollisionQueryParams Params;
+	Params.AddIgnoredActor(this);
+	Params.AddIgnoredActor(GetOwner());
+	
+	FHitResult Hit;
+	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Weapon, Params);
+	AActor* HitActor = Hit.GetActor();
+	if (bHit && HitActor)
+	{
+		// The controller of whoever holds this weapon gets the kill
+		APawn* OwnerPawn = Cast<APawn>(GetOwner());
+		AController* OwnerController = OwnerPawn ? OwnerPawn->GetController() : nullptr;
+		UGameplayStatics::ApplyDamage(HitActor, Damage, OwnerController, this, nullptr);
+		OnWeaponHit.Broadcast(HitActor, Hit.ImpactPoint);
+	}
+	MulticastFireEffects(bHit ? Hit.ImpactPoint : End, bHit);
+}
+
+void ASkirmishWeapon::MulticastFireEffects_Implementation(FVector_NetQuantize TraceEnd, bool bHit)
+{
+	UWorld* World = GetWorld();
+	if (!World || !Muzzle)
+	{
+		return;
+	}
+	const FVector Start = Muzzle->GetComponentLocation();
+	
+	// Tracer
+	DrawDebugLine(World, Start, TraceEnd, FColor::Yellow, false, 0.08f, 0, 1.5f);
+	if (FireSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FireSound, Start);
+	}
+	
+	if (bHit)
+	{
+		DrawDebugSphere(World, TraceEnd, 8.f, 8, FColor::Orange, false, 0.5f);
+		if (ImpactSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, TraceEnd);
+		}
 	}
 }
 
