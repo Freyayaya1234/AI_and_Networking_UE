@@ -4,11 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "AIController.h"
+#include "Perception/AIPerceptionTypes.h"
 #include "PerceptionAIController.generated.h"
 
 class UAIPerceptionComponent;
 class UAISenseConfig_Sight;
 class UAISenseConfig_Hearing;
+class UBehaviorTree;
 
 UCLASS()
 class AI_CPP_API APerceptionAIController : public AAIController
@@ -29,9 +31,24 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, Category = "AI")
 	TObjectPtr<UAISenseConfig_Hearing> HearingConfig;
+
+	// Assigned in the Blueprint child
+	UPROPERTY(EditDefaultsOnly, Category = "AI")
+	TObjectPtr<UBehaviorTree> BehaviorTreeAsset;
+
+	// Must match the keys in BB_PerceptionEnemy exactly
+	UPROPERTY(EditAnywhere, Category = "AI")
+	FName EnemySpottedKey = TEXT("EnemySpotted");
+
+	UPROPERTY(EditAnywhere, Category = "AI")
+	FName EnemyActorKey = TEXT("EnemyActor");
+
+	// Called once per actor, each time its perception changes
+	UFUNCTION()
+	void OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus);
 	
 	// Equivalent of the On Perception Updated event
-	UFUNCTION()
-	void OnPerceptionUpdated(const TArray<AActor*>& UpdatedActors);
+	/*UFUNCTION()
+	void OnPerceptionUpdated(const TArray<AActor*>& UpdatedActors);*/
 
 };
