@@ -172,6 +172,8 @@ void ASkirmishWeapon::MulticastFireEffects_Implementation(FVector_NetQuantize Tr
 			UGameplayStatics::PlaySoundAtLocation(this, ImpactSound, TraceEnd);
 		}
 	}
+
+	OnWeaponFired.Broadcast();
 }
 
 // Called every frame

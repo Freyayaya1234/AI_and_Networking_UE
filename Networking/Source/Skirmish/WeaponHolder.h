@@ -27,4 +27,6 @@ public:
 
 	// Any Actor that can hold a weapon - player, AI, turret...
 	virtual ASkirmishWeapon* GetCurrentWeapon() const = 0;
+
+	virtual bool IsAiming() const = 0;
 };

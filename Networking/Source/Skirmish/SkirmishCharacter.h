@@ -36,51 +36,6 @@ class ASkirmishCharacter : public ACharacter, public IPickupReceiver, public IWe
 	/** Follow camera */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
-	
-protected:
-
-	virtual void BeginPlay() override;
-
-	/** Jump Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* JumpAction;
-
-	/** Move Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* MoveAction;
-
-	/** Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* LookAction;
-
-	/** Mouse Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* MouseLookAction;
-
-	//Fire Input Action
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
-	UInputAction* FireAction;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
-	TObjectPtr<UInputAction> AimAction;
-
-	/*UPROPERTY(EditDefaultsOnly, Category = "Weapon")
-	TSubclassOf<ASkirmishProjectile> ProjectileClass;*/
-
-	/*UPROPERTY(ReplicatedUsing = OnRep_Ammo, VisibleAnywhere, Category = "Weapon")
-	int32 Ammo = 10;*/
-
-	//UPROPERTY(EditDefaultsOnly, Category = "Weapon")
-	//float FireCooldown = 0.25f;
-	// Server only - not replicated
-	//float LastFireTime = -100.f;
-
-	/*UPROPERTY(ReplicatedUsing = OnRep_Points, VisibleAnywhere, BlueprintReadOnly, Category = "Score")
-	int32 Points = 0;*/
-
-	/*UFUNCTION()
-	void OnRep_Ammo();*/
-
 
 public:
 
@@ -119,15 +74,87 @@ public:
 	// IWeaponHolder
 	virtual ASkirmishWeapon* GetCurrentWeapon() const override { return CurrentWeapon; }
 
-	bool IsAiming() const { return bIsAiming; }
+	virtual bool IsAiming() const override { return bIsAiming; }
+
+	virtual void Tick(float DeltaSeconds) override; //Added from Task 2
+
+	/** Handles move inputs from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	virtual void DoMove(float Right, float Forward);
+
+	/** Handles look inputs from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	virtual void DoLook(float Yaw, float Pitch);
+
+	/** Handles jump pressed inputs from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	virtual void DoJumpStart();
+
+	/** Handles jump pressed inputs from either controls or UI interfaces */
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	virtual void DoJumpEnd();
+
+	/** Returns CameraBoom subobject **/
+	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
+
+	/** Returns FollowCamera subobject **/
+	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 
 protected:
+
+	virtual void BeginPlay() override;
+
+	/** Jump Input Action */
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* JumpAction;
+
+	/** Move Input Action */
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* MoveAction;
+
+	/** Look Input Action */
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* LookAction;
+
+	/** Mouse Look Input Action */
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* MouseLookAction;
+
+	//Fire Input Action
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	UInputAction* FireAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> AimAction;
+
+	/*UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	TSubclassOf<ASkirmishProjectile> ProjectileClass;*/
+
+	/*UPROPERTY(ReplicatedUsing = OnRep_Ammo, VisibleAnywhere, Category = "Weapon")
+	int32 Ammo = 10;*/
+
+	//UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	//float FireCooldown = 0.25f;
+	// Server only - not replicated
+	//float LastFireTime = -100.f;
+
+	/*UPROPERTY(ReplicatedUsing = OnRep_Points, VisibleAnywhere, BlueprintReadOnly, Category = "Score")
+	int32 Points = 0;*/
+
+	/*UFUNCTION()
+	void OnRep_Ammo();*/
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
 	/** Called locally when the player presses Fire */
 	void Fire();
+
+	UFUNCTION()
+	void PlayFireAnimation();
+
+	/** Every machine - plays a montage on this character */
+	void PlayWeaponMontage(UAnimMontage* Montage);
 
 	// Runs on the server
 	UFUNCTION(Server, Reliable)
@@ -179,8 +206,6 @@ protected:
 
 	/** Runs on every machine */
 	void AttachWeapon();
-
-protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Debug")
 	TObjectPtr<UTextRenderComponent> RoleLabel;
@@ -243,33 +268,5 @@ protected:
 	/** Owning client only - where the crosshair points */
 	FVector GetAimTarget() const;
 
-public:
-
-	virtual void Tick(float DeltaSeconds) override; //Added from Task 2
-
-
-	/** Handles move inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoMove(float Right, float Forward);
-
-	/** Handles look inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoLook(float Yaw, float Pitch);
-
-	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoJumpStart();
-
-	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoJumpEnd();
-
-public:
-
-	/** Returns CameraBoom subobject **/
-	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
-
-	/** Returns FollowCamera subobject **/
-	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 };
 

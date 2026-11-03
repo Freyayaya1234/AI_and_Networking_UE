@@ -8,9 +8,11 @@
 #define ECC_Weapon ECC_GameTraceChannel1 // Project Settings ? Collision ? Trace Channel "Weapon"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeaponHit, AActor*, HitActor, FVector, Location);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWeaponFired);
 
 class UStaticMeshComponent;
 class USoundBase; //Added in lesson 3 W5
+class UAnimMontage; //Added in lesson 4 W5
 
 UCLASS()
 class SKIRMISH_API ASkirmishWeapon : public AActor
@@ -49,6 +51,12 @@ public:
 	/** Server only - something was hit */
 	UPROPERTY(BlueprintAssignable, Category = "Weapon")
 	FOnWeaponHit OnWeaponHit;
+
+	/** Every machine - the weapon fired (cosmetic) */
+	UPROPERTY(BlueprintAssignable, Category = "Weapon")
+	FOnWeaponFired OnWeaponFired;
+
+	UAnimMontage* GetFireMontage() const { return FireMontage; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -99,6 +107,10 @@ protected:
 	// Cosmetic only - Unreliable is fine
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFireEffects(FVector_NetQuantize TraceEnd, bool bHit);
+
+	// Played on the character's upper body when this weapon fires
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Animation")
+	TObjectPtr<UAnimMontage> FireMontage;
 
 private:
 	// Server only - not replicated

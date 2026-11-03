@@ -15,6 +15,8 @@
 #include "Net/UnrealNetwork.h" //Added from week 2 task 4
 #include "Components/TextRenderComponent.h" //Added from task 2
 #include "Kismet/KismetSystemLibrary.h" //Added from week 3 task 1
+#include "Animation/AnimInstance.h"//Added in W5 lesson 4
+#include "Animation/AnimMontage.h"//Added in W5 lesson 4 - Animation (not plural)
 #include "SkirmishGameMode.h"
 #include "SkirmishWeapon.h"
 #include "Skirmish.h"
@@ -85,6 +87,34 @@ void ASkirmishCharacter::AttachWeapon()
 	
 	// Show the new weapon's ammo (only does something for the local player)
 	CurrentWeapon->NotifyAmmoChanged();
+
+	// AddUniqueDynamic - AttachWeapon can run more than once for the same weapon
+	CurrentWeapon->OnWeaponFired.AddUniqueDynamic(this, &ASkirmishCharacter::PlayFireAnimation);
+}
+
+void ASkirmishCharacter::PlayFireAnimation()
+{
+	if (!CurrentWeapon)
+	{
+		return;
+	}
+	PlayWeaponMontage(CurrentWeapon->GetFireMontage());
+}
+
+void ASkirmishCharacter::PlayWeaponMontage(UAnimMontage* Montage)
+{
+	USkeletalMeshComponent* CharacterMesh = GetMesh();
+	if (!Montage || !CharacterMesh)
+	{
+		return;
+	}
+	
+	UAnimInstance* AnimInstance = CharacterMesh->GetAnimInstance();
+	if (!AnimInstance)
+	{
+		return;
+	}
+	AnimInstance->Montage_Play(Montage);
 }
 
 void ASkirmishCharacter::Destroyed()
