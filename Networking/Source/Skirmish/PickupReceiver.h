@@ -6,6 +6,8 @@
 #include "UObject/Interface.h"
 #include "PickupReceiver.generated.h"
 
+class ASkirmishWeapon;
+
 // This class does not need to be modified.
 UINTERFACE(MinimalAPI)
 class UPickupReceiver : public UInterface
@@ -25,5 +27,8 @@ public:
 
 	// Server only. Any Actor that can collect pickups implements this.
 	virtual void ReceivePickup(int32 HealthAmount, int32 AmmoAmount) = 0;
+
+	// In IPickupReceiver, public section
+	virtual void ReceiveWeapon(TSubclassOf<ASkirmishWeapon> WeaponClass) = 0;
 
 };

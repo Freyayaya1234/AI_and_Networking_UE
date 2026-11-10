@@ -5,10 +5,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SkirmishWeapon.generated.h"
+
 #define ECC_Weapon ECC_GameTraceChannel1 // Project Settings ? Collision ? Trace Channel "Weapon"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnWeaponHit, AActor*, HitActor, FVector, Location);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWeaponFired);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnWeaponReloadStarted);
 
 class UStaticMeshComponent;
 class USoundBase; //Added in lesson 3 W5
@@ -57,6 +59,22 @@ public:
 	FOnWeaponFired OnWeaponFired;
 
 	UAnimMontage* GetFireMontage() const { return FireMontage; }
+
+	/** Server only */
+	void StartReload();
+	void CancelReload();
+
+	bool CanReload() const;
+	bool IsReloading() const { return bIsReloading; }
+	int32 GetReserveAmmo() const { return ReserveAmmo; }
+	int32 GetMagazineSize() const { return MagazineSize; }
+
+	UAnimMontage* GetReloadMontage() const { return ReloadMontage; }
+	UAnimMontage* GetEquipMontage() const { return EquipMontage; }
+
+	/** Every machine - a reload has started (cosmetic) */
+	UPROPERTY(BlueprintAssignable, Category = "Weapon")
+	FOnWeaponReloadStarted OnReloadStarted;
 
 protected:
 	virtual void BeginPlay() override;
@@ -112,8 +130,37 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Animation")
 	TObjectPtr<UAnimMontage> FireMontage;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	int32 StartingReserveAmmo = 90;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	int32 MaxReserveAmmo = 180;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	float ReloadTime = 1.5f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Animation")
+	TObjectPtr<UAnimMontage> ReloadMontage;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon|Animation")
+	TObjectPtr<UAnimMontage> EquipMontage;
+
+	UPROPERTY(ReplicatedUsing = OnRep_ReserveAmmo, VisibleAnywhere, Category = "Weapon")
+	int32 ReserveAmmo = 0;
+
+	UPROPERTY(ReplicatedUsing = OnRep_IsReloading, VisibleAnywhere, Category = "Weapon")
+	bool bIsReloading = false;
+
+	UFUNCTION()
+	void OnRep_ReserveAmmo();
+
+	UFUNCTION()
+	void OnRep_IsReloading();
+
 private:
 	// Server only - not replicated
 	float LastFireTime = -100.f;
 
+	void FinishReload();
+	FTimerHandle ReloadTimer;
 };

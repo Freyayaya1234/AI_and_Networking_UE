@@ -3,8 +3,9 @@
 #include "SkirmishPickup.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "PickupReceiver.h"
 #include "SkirmishCharacter.h"
+#include "PickupReceiver.h"
+#include "SkirmishWeapon.h"
 
 // Sets default values
 ASkirmishPickup::ASkirmishPickup()
@@ -45,18 +46,27 @@ void ASkirmishPickup::OnTriggerOverlap(UPrimitiveComponent* OverlappedComp, AAct
 {
 
 	// Does this Actor implement the interface?
-	if (IPickupReceiver* Receiver = Cast<IPickupReceiver>(OtherActor))
+	/*if (IPickupReceiver* Receiver = Cast<IPickupReceiver>(OtherActor))
 	{
 		Receiver->ReceivePickup(HealthAmount, AmmoAmount);
+		Destroy();
+	}*/
+
+	IPickupReceiver* PickupReceiver = Cast<IPickupReceiver>(OtherActor);
+
+	if (PickupReceiver)
+	{
+		if (WeaponClass)
+		{
+			PickupReceiver->ReceiveWeapon(WeaponClass);
+		}
+		else
+		{
+			PickupReceiver->ReceivePickup(HealthAmount, AmmoAmount);
+		}
 		Destroy();
 	}
 
 }
 
-// Called every frame
-void ASkirmishPickup::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
-
-}
 

@@ -41,35 +41,143 @@ void ASkirmishCharacter::BeginPlay()
 
 	if (HasAuthority())
 	{
-		SpawnDefaultWeapon();
+		for (const TSubclassOf<ASkirmishWeapon>& WeaponClass : DefaultWeapons)
+		{
+			GiveWeapon(WeaponClass);
+		}
+		
+		EquipWeapon(0);
 	}
 
 }
 
-void ASkirmishCharacter::SpawnDefaultWeapon()
+void ASkirmishCharacter::GiveWeapon(TSubclassOf<ASkirmishWeapon> WeaponClass)
 {
 	UWorld* World = GetWorld();
-	if (!World || !DefaultWeaponClass)
+	if (!HasAuthority() || !World || !WeaponClass)
 	{
 		return;
 	}
-	
+	// Already carrying this weapon? Give ammo instead
+	for (ASkirmishWeapon* Weapon : Weapons)
+	{
+		if (Weapon && Weapon->GetClass() == WeaponClass)
+		{
+			Weapon->AddAmmo(Weapon->GetMagazineSize());
+			return;
+		}
+	}
+	// Inventory full? Replace the weapon in our hands
+	if (Weapons.Num() >= MaxWeapons && CurrentWeapon)
+	{
+		Weapons.Remove(CurrentWeapon);
+		CurrentWeapon->Destroy();
+		CurrentWeapon = nullptr;
+	}
 	FActorSpawnParameters Params;
-	Params.Owner = this; // ownership chain : Controller ? Character ? Weapon
+	Params.Owner = this;
 	Params.Instigator = this;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	
-	CurrentWeapon = World->SpawnActor<ASkirmishWeapon>(DefaultWeaponClass, GetActorTransform(), Params);
-	AttachWeapon(); // server does not get OnRep_CurrentWeapon
+	ASkirmishWeapon* NewWeapon = World->SpawnActor<ASkirmishWeapon>(WeaponClass, GetActorTransform(), Params);
+	if (!NewWeapon)
+	{
+		return;
+	}
+	NewWeapon->OnWeaponHit.AddDynamic(this, &ASkirmishCharacter::HandleWeaponHit);
+	NewWeapon->SetActorHiddenInGame(true);
+	const int32 Index = Weapons.Add(NewWeapon);
+	EquipWeapon(Index);
+}
 
-	CurrentWeapon = World->SpawnActor<ASkirmishWeapon>(DefaultWeaponClass, GetActorTransform(), Params);
+void ASkirmishCharacter::EquipWeapon(int32 Index)
+{
+	// The client sends the index - always check it
+	if (!HasAuthority() || !Weapons.IsValidIndex(Index))
+	{
+		return;
+	}
+	ASkirmishWeapon* NewWeapon = Weapons[Index];
+	if (!NewWeapon || NewWeapon == CurrentWeapon)
+	{
+		return;
+	}
+	// Put the old weapon away
 	if (CurrentWeapon)
 	{
-		// Same Observer pattern as the projectile in Week 3
-		CurrentWeapon->OnWeaponHit.AddDynamic(this, &ASkirmishCharacter::HandleWeaponHit);
+		CurrentWeapon->CancelReload();
+		CurrentWeapon->SetActorHiddenInGame(true);
 	}
+	CurrentWeapon = NewWeapon;
+	CurrentWeapon->SetActorHiddenInGame(false);
 	AttachWeapon(); // server does not get OnRep_CurrentWeapon
 }
+
+void ASkirmishCharacter::ServerEquipWeapon_Implementation(int32 Index)
+{
+	if (IsDead())
+	{
+		return;
+	}
+	EquipWeapon(Index);
+}
+
+void ASkirmishCharacter::SelectWeaponOne()
+{
+	StopFire();
+	ServerEquipWeapon(0);
+}
+
+void ASkirmishCharacter::SelectWeaponTwo()
+{
+	StopFire();
+	ServerEquipWeapon(1);
+}
+
+void ASkirmishCharacter::Reload()
+{
+	// Local check with the owner-only ammo values
+	if (CurrentWeapon && CurrentWeapon->CanReload())
+	{
+		StopFire();
+		ServerReload();
+	}
+}
+
+void ASkirmishCharacter::ServerReload_Implementation()
+{
+	if (IsDead() || !CurrentWeapon)
+	{
+		return;
+	}
+	CurrentWeapon->StartReload();
+}
+
+
+
+//void ASkirmishCharacter::SpawnDefaultWeapon()
+//{
+//	UWorld* World = GetWorld();
+//	if (!World || !DefaultWeaponClass)
+//	{
+//		return;
+//	}
+//	
+//	FActorSpawnParameters Params;
+//	Params.Owner = this; // ownership chain : Controller ? Character ? Weapon
+//	Params.Instigator = this;
+//	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+//	
+//	CurrentWeapon = World->SpawnActor<ASkirmishWeapon>(DefaultWeaponClass, GetActorTransform(), Params);
+//	AttachWeapon(); // server does not get OnRep_CurrentWeapon
+//
+//	CurrentWeapon = World->SpawnActor<ASkirmishWeapon>(DefaultWeaponClass, GetActorTransform(), Params);
+//	if (CurrentWeapon)
+//	{
+//		// Same Observer pattern as the projectile in Week 3
+//		CurrentWeapon->OnWeaponHit.AddDynamic(this, &ASkirmishCharacter::HandleWeaponHit);
+//	}
+//	AttachWeapon(); // server does not get OnRep_CurrentWeapon
+//}
 
 void ASkirmishCharacter::OnRep_CurrentWeapon()
 {
@@ -90,6 +198,11 @@ void ASkirmishCharacter::AttachWeapon()
 
 	// AddUniqueDynamic - AttachWeapon can run more than once for the same weapon
 	CurrentWeapon->OnWeaponFired.AddUniqueDynamic(this, &ASkirmishCharacter::PlayFireAnimation);
+
+	CurrentWeapon->OnReloadStarted.AddUniqueDynamic(this, &ASkirmishCharacter::PlayReloadAnimation);
+	
+	// AttachWeapon runs on every machine whenever a weapon is equipped
+	PlayWeaponMontage(CurrentWeapon->GetEquipMontage());
 }
 
 void ASkirmishCharacter::PlayFireAnimation()
@@ -117,13 +230,29 @@ void ASkirmishCharacter::PlayWeaponMontage(UAnimMontage* Montage)
 	AnimInstance->Montage_Play(Montage);
 }
 
+void ASkirmishCharacter::PlayReloadAnimation()
+{
+	if (!CurrentWeapon)
+	{
+		return;
+	}
+	
+	PlayWeaponMontage(CurrentWeapon->GetReloadMontage());
+}
+
 void ASkirmishCharacter::Destroyed()
 {
-	// The weapon is a separate Actor - remove it with its owner
-	if (HasAuthority() && CurrentWeapon)
+	if (HasAuthority())
 	{
-		CurrentWeapon->Destroy();
+		for (ASkirmishWeapon* Weapon : Weapons)
+		{
+			if (Weapon)
+			{
+				Weapon->Destroy();
+			}
+		}
 	}
+
 	Super::Destroyed();
 }
 
@@ -263,6 +392,7 @@ void ASkirmishCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(ASkirmishCharacter, SkinMaterial);
 	DOREPLIFETIME(ASkirmishCharacter, CurrentWeapon);
 	DOREPLIFETIME_CONDITION(ASkirmishCharacter, bIsAiming, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(ASkirmishCharacter, Weapons, COND_SkipOwner);
 
 }
 
@@ -276,6 +406,16 @@ void ASkirmishCharacter::ReceivePickup(int32 HealthAmount, int32 AmmoAmount)
 	{
 		CurrentWeapon->AddAmmo(AmmoAmount);
 	}
+}
+
+void ASkirmishCharacter::ReceiveWeapon(TSubclassOf<ASkirmishWeapon> WeaponClass)
+{
+	if (IsDead())
+	{
+		return;
+	}
+	
+	GiveWeapon(WeaponClass);
 }
 
 float ASkirmishCharacter::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser)
@@ -362,6 +502,11 @@ void ASkirmishCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 		// Aim - hold Right Mouse Button
 		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &ASkirmishCharacter::StartAiming);
 		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &ASkirmishCharacter::StopAiming);
+
+		// Reload + Weapon Switch - 1 and 2
+		EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ASkirmishCharacter::Reload);
+		EnhancedInputComponent->BindAction(WeaponOneAction, ETriggerEvent::Started, this, &ASkirmishCharacter::SelectWeaponOne);
+		EnhancedInputComponent->BindAction(WeaponTwoAction, ETriggerEvent::Started, this, &ASkirmishCharacter::SelectWeaponTwo);
 	}
 	else
 	{
@@ -380,6 +525,7 @@ void ASkirmishCharacter::Fire()
 	if (CurrentWeapon->GetAmmo() <= 0)
 	{
 		UKismetSystemLibrary::PrintString(this, TEXT("Out of ammo!"), true, false, FLinearColor::Yellow, 1.f);
+		Reload();
 		return;
 	}
 	ServerFire(GetAimTarget());

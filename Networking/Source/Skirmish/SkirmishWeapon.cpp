@@ -7,6 +7,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
+#include "WeaponHolder.h"
 
 // Sets default values
 ASkirmishWeapon::ASkirmishWeapon()
@@ -34,6 +35,8 @@ void ASkirmishWeapon::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(ASkirmishWeapon, Ammo, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(ASkirmishWeapon, ReserveAmmo, COND_OwnerOnly);
+	DOREPLIFETIME(ASkirmishWeapon, bIsReloading);
 } 
 
 // Called when the game starts or when spawned
@@ -45,6 +48,7 @@ void ASkirmishWeapon::BeginPlay()
 	if (HasAuthority())
 	{
 		Ammo = MagazineSize;
+		ReserveAmmo = StartingReserveAmmo;
 		NotifyAmmoChanged();
 	}
 	
@@ -53,7 +57,7 @@ void ASkirmishWeapon::BeginPlay()
 bool ASkirmishWeapon::CanFire() const
 {
 	const UWorld* World = GetWorld();
-	if (!World)
+	if (!World || bIsReloading)
 	{
 		return false;
 	}
@@ -80,8 +84,63 @@ void ASkirmishWeapon::AddAmmo(int32 Amount)
 	{
 		return;
 	}
-	Ammo = FMath::Min(Ammo + Amount, MagazineSize);
+	// Pickups now refill the reserve
+	ReserveAmmo = FMath::Min(ReserveAmmo + Amount, MaxReserveAmmo);
 	NotifyAmmoChanged();
+}
+
+bool ASkirmishWeapon::CanReload() const
+{
+	return !bIsReloading && Ammo < MagazineSize && ReserveAmmo > 0;
+}
+
+void ASkirmishWeapon::StartReload()
+{
+	UWorld* World = GetWorld();
+	if (!HasAuthority() || !World || !CanReload())
+	{
+		return;
+	}
+	bIsReloading = true;
+	NotifyAmmoChanged();
+	OnReloadStarted.Broadcast(); // server does not get OnRep_IsReloading
+	World->GetTimerManager().SetTimer(ReloadTimer, this, &ASkirmishWeapon::FinishReload, ReloadTime,
+		false);
+}
+
+void ASkirmishWeapon::FinishReload()
+{
+	const int32 Needed = MagazineSize - Ammo;
+	const int32 Taken = FMath::Min(Needed, ReserveAmmo);
+	Ammo += Taken;
+	ReserveAmmo -= Taken;
+	bIsReloading = false;
+	NotifyAmmoChanged();
+}
+
+void ASkirmishWeapon::CancelReload()
+{
+	UWorld* World = GetWorld();
+	if (World)
+	{
+		World->GetTimerManager().ClearTimer(ReloadTimer);
+	}
+	bIsReloading = false;
+	NotifyAmmoChanged();
+}
+
+void ASkirmishWeapon::OnRep_ReserveAmmo()
+{
+	NotifyAmmoChanged();
+}
+
+void ASkirmishWeapon::OnRep_IsReloading()
+{
+	NotifyAmmoChanged();
+	if (bIsReloading)
+	{
+		OnReloadStarted.Broadcast();
+	}
 }
 
 void ASkirmishWeapon::OnRep_Ammo()
@@ -92,10 +151,16 @@ void ASkirmishWeapon::OnRep_Ammo()
 
 void ASkirmishWeapon::NotifyAmmoChanged() const
 {
-	// Only the weapon held by the player on THIS machine updates the HUD.
-	// A listen server also has everyone else's weapons.
+	// Only the weapon held by the player on THIS machine updates the HUD
 	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
 	if (!OwnerPawn || !OwnerPawn->IsLocallyControlled())
+	{
+		return;
+	}
+	
+	// Only the weapon in the player's hands - not a holstered one
+	const IWeaponHolder* WeaponHolder = Cast<IWeaponHolder>(OwnerPawn);
+	if (WeaponHolder && WeaponHolder->GetCurrentWeapon() != this)
 	{
 		return;
 	}
@@ -109,7 +174,7 @@ void ASkirmishWeapon::NotifyAmmoChanged() const
 	USkirmishEventSubsystem* SkirmishEvent = World->GetSubsystem<USkirmishEventSubsystem>();
 	if (SkirmishEvent)
 	{
-		SkirmishEvent->OnLocalAmmoChanged.Broadcast(Ammo);
+		SkirmishEvent->OnLocalAmmoChanged.Broadcast(Ammo, ReserveAmmo, bIsReloading);
 	}
 }
 

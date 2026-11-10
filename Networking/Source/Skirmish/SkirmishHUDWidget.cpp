@@ -47,12 +47,20 @@ void USkirmishHUDWidget::NativeDestruct()
 	Super::NativeDestruct();
 }
 
-void USkirmishHUDWidget::HandleAmmoChanged(int32 Ammo)
+void USkirmishHUDWidget::HandleAmmoChanged(int32 Ammo, int32 ReserveAmmo, bool bIsReloading)
 {
-	if (AmmoText)
+	if (!AmmoText)
 	{
-		AmmoText->SetText(FText::AsNumber(Ammo));
+		return;
 	}
+	
+	if (bIsReloading)
+	{
+		AmmoText->SetText(FText::FromString(TEXT("Reloading...")));
+		return;
+	}
+	
+	AmmoText->SetText(FText::FromString(FString::Printf(TEXT("%d / %d"), Ammo, ReserveAmmo)));
 }
 
 void USkirmishHUDWidget::UpdateMatchInfo()

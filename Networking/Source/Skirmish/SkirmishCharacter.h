@@ -59,6 +59,8 @@ public:
 	// IPickupReceiver
 	virtual void ReceivePickup(int32 HealthAmount, int32 AmmoAmount) override;
 
+	virtual void ReceiveWeapon(TSubclassOf<ASkirmishWeapon> WeaponClass) override;
+
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,AController* EventInstigator, AActor* DamageCauser) override;
 	
 	/** Server only */
@@ -100,6 +102,9 @@ public:
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 
+	/** Server only */
+	void GiveWeapon(TSubclassOf<ASkirmishWeapon> WeaponClass);
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -126,6 +131,28 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UInputAction> AimAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> ReloadAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> WeaponOneAction;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> WeaponTwoAction;
+
+	void Reload();
+	void SelectWeaponOne();
+	void SelectWeaponTwo();
+
+	UFUNCTION(Server, Reliable)
+	void ServerReload();
+
+	UFUNCTION(Server, Reliable)
+	void ServerEquipWeapon(int32 Index);
+
+	/** Server only */
+	void EquipWeapon(int32 Index);
 
 	/*UPROPERTY(EditDefaultsOnly, Category = "Weapon")
 	TSubclassOf<ASkirmishProjectile> ProjectileClass;*/
@@ -189,7 +216,14 @@ protected:
 	void ApplySkin();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
-	TSubclassOf<ASkirmishWeapon> DefaultWeaponClass;
+	TArray<TSubclassOf<ASkirmishWeapon>> DefaultWeapons;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
+	int32 MaxWeapons = 2;
+
+	// Only the owner needs the whole inventory
+	UPROPERTY(Replicated, VisibleAnywhere, Category = "Weapon")
+	TArray<TObjectPtr<ASkirmishWeapon>> Weapons;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
 	FName WeaponSocketName = TEXT("WeaponSocket");
@@ -202,7 +236,7 @@ protected:
 	void OnRep_CurrentWeapon();
 
 	/** Server only */
-	void SpawnDefaultWeapon();
+	/*void SpawnDefaultWeapon();*/
 
 	/** Runs on every machine */
 	void AttachWeapon();
@@ -268,5 +302,7 @@ protected:
 	/** Owning client only - where the crosshair points */
 	FVector GetAimTarget() const;
 
+	UFUNCTION()
+	void PlayReloadAnimation();
 };
 
