@@ -45,6 +45,18 @@ protected:
 	UFUNCTION(Exec)
 	void EOSLogin(const FString& CredentialName);
 
+	/** Console : HostGame Team or HostGame AllVsAll */
+	UFUNCTION(Exec)
+	void HostGame(const FString& GameTypeName);
+
+	/** Console : FindGames */
+	UFUNCTION(Exec)
+	void FindGames();
+
+	/** Console : JoinGame 0 */
+	UFUNCTION(Exec)
+	void JoinGame(int32 Index);
+
 	USkirmishSessionSubsystem* GetSkirmishSession() const;
 
 	/** Gameplay initialization */

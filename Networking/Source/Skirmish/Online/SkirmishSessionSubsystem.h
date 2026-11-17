@@ -3,11 +3,15 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/SkirmishTypes.h"
+#include "Interfaces/OnlineSessionInterface.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "SkirmishSessionSubsystem.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnSkirmishLoginComplete, bool, bWasSuccessful, const FString&, PlayerName);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkirmishSessionsFound, const TArray<FSkirmishSessionResult>&, Results);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSkirmishSessionAction, bool, bWasSuccessful);
 
 /** Every online feature of Skirmish : login, hosting, finding and joining games */
 UCLASS()
@@ -30,6 +34,28 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Online")
 	FOnSkirmishLoginComplete OnLoginComplete;
 
+	UFUNCTION(BlueprintCallable, Category = "Online")
+	void HostGame(ESkirmishGameType GameType, int32 MaxPlayers = 8);
+
+	UFUNCTION(BlueprintCallable, Category = "Online")
+	void FindGames();
+
+	UFUNCTION(BlueprintCallable, Category = "Online")
+	void JoinGame(int32 Index);
+
+	UFUNCTION(BlueprintPure, Category = "Online")
+	ESkirmishGameType GetHostedGameType() const { return HostedGameType; }
+
+	UPROPERTY(BlueprintAssignable, Category = "Online")
+	FOnSkirmishSessionsFound OnSessionsFound;
+
+	UPROPERTY(BlueprintAssignable, Category = "Online")
+	FOnSkirmishSessionAction OnHostComplete;
+
+	UPROPERTY(BlueprintAssignable, Category = "Online")
+	FOnSkirmishSessionAction OnJoinComplete;
+
+
 private:
 
 	IOnlineIdentityPtr GetIdentityInterface() const;
@@ -39,4 +65,26 @@ private:
 
 	/** Address and port of the Developer Authentication Tool */
 	const FString DevAuthAddress = TEXT("localhost:6300");
+
+	IOnlineSessionPtr GetSessionInterface() const;
+
+	/** Destroys an old session first (if there is one), then runs Next */
+	void ClearSessionThen(TFunction<void()> Next);
+
+	void HandleDestroySessionComplete(FName SessionName, bool bWasSuccessful);
+	void HandleCreateSessionComplete(FName SessionName, bool bWasSuccessful);
+	void HandleFindSessionsComplete(bool bWasSuccessful);
+	void HandleJoinSessionComplete(FName SessionName, EOnJoinSessionCompleteResult::Type Result);
+
+	TSharedPtr<FOnlineSessionSearch> SessionSearch;
+	TFunction<void()> AfterDestroy;
+	ESkirmishGameType HostedGameType = ESkirmishGameType::AllVsAll;
+	
+	FDelegateHandle DestroySessionHandle;
+	FDelegateHandle CreateSessionHandle;
+	FDelegateHandle FindSessionsHandle;
+	FDelegateHandle JoinSessionHandle;
+
+	/** Where the host goes after creating the session */
+	const FString HostMapPath = TEXT("/Game/ThirdPerson/Lvl_ThirdPerson");
 };

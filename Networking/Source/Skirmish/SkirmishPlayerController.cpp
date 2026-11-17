@@ -70,6 +70,7 @@ void ASkirmishPlayerController::EOSLogin(const FString& CredentialName)
 	}
 }
 
+
 USkirmishSessionSubsystem* ASkirmishPlayerController::GetSkirmishSession() const
 {
 	UGameInstance* GameInstance = GetGameInstance();
@@ -78,6 +79,34 @@ USkirmishSessionSubsystem* ASkirmishPlayerController::GetSkirmishSession() const
 		return nullptr;
 	}
 	return GameInstance->GetSubsystem<USkirmishSessionSubsystem>();
+}
+
+void ASkirmishPlayerController::HostGame(const FString& GameTypeName)
+{
+	USkirmishSessionSubsystem* SkirmishSession = GetSkirmishSession();
+	if (SkirmishSession)
+	{
+		const bool bTeam = GameTypeName.Equals(TEXT("Team"), ESearchCase::IgnoreCase);
+		SkirmishSession->HostGame(bTeam ? ESkirmishGameType::Team : ESkirmishGameType::AllVsAll);
+	}
+}
+
+void ASkirmishPlayerController::FindGames()
+{
+	USkirmishSessionSubsystem* SkirmishSession = GetSkirmishSession();
+	if (SkirmishSession)
+	{
+		SkirmishSession->FindGames();
+	}
+}
+
+void ASkirmishPlayerController::JoinGame(int32 Index)
+{
+	USkirmishSessionSubsystem* SkirmishSession = GetSkirmishSession();
+	if (SkirmishSession)
+	{
+		SkirmishSession->JoinGame(Index);
+	}
 }
 
 bool ASkirmishPlayerController::ShouldUseTouchControls() const
