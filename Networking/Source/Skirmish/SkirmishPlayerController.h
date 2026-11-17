@@ -7,6 +7,7 @@
 #include "SkirmishPlayerController.generated.h"
 
 class UInputMappingContext;
+class USkirmishSessionSubsystem;
 class UUserWidget;
 
 /**
@@ -39,6 +40,12 @@ protected:
 	/** If true, the player will use UMG touch controls even if not playing on mobile platforms */
 	UPROPERTY(EditAnywhere, Config, Category = "Input|Touch Controls")
 	bool bForceTouchControls = false;
+
+	/** Console : EOSLogin Player1 */
+	UFUNCTION(Exec)
+	void EOSLogin(const FString& CredentialName);
+
+	USkirmishSessionSubsystem* GetSkirmishSession() const;
 
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;

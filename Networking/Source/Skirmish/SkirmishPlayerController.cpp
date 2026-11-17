@@ -3,6 +3,7 @@
 
 #include "SkirmishPlayerController.h"
 #include "EnhancedInputSubsystems.h"
+#include "Online/SkirmishSessionSubsystem.h"
 #include "Engine/LocalPlayer.h"
 #include "InputMappingContext.h"
 #include "Blueprint/UserWidget.h"
@@ -58,6 +59,25 @@ void ASkirmishPlayerController::SetupInputComponent()
 			}
 		}
 	}
+}
+
+void ASkirmishPlayerController::EOSLogin(const FString& CredentialName)
+{
+	USkirmishSessionSubsystem* SkirmishSession = GetSkirmishSession();
+	if (SkirmishSession)
+	{
+		SkirmishSession->Login(CredentialName);
+	}
+}
+
+USkirmishSessionSubsystem* ASkirmishPlayerController::GetSkirmishSession() const
+{
+	UGameInstance* GameInstance = GetGameInstance();
+	if (!GameInstance)
+	{
+		return nullptr;
+	}
+	return GameInstance->GetSubsystem<USkirmishSessionSubsystem>();
 }
 
 bool ASkirmishPlayerController::ShouldUseTouchControls() const
