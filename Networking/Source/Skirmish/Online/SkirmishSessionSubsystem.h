@@ -86,5 +86,5 @@ private:
 	FDelegateHandle JoinSessionHandle;
 
 	/** Where the host goes after creating the session */
-	const FString HostMapPath = TEXT("/Game/ThirdPerson/Lvl_ThirdPerson");
+	const FString HostMapPath = TEXT("/Game/Maps/Lvl_Lobby");
 };

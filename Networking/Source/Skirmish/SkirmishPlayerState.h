@@ -26,6 +26,12 @@ public:
 	int32 GetDeaths() const { return Deaths; }
 	UMaterialInterface* GetSkinMaterial() const { return SkinMaterial; }
 
+	void SetReady(bool bNewReady);
+	bool IsReady() const { return bIsReady; }
+
+	void SetTeamIndex(int32 NewTeamIndex) { TeamIndex = NewTeamIndex; }
+	int32 GetTeamIndex() const { return TeamIndex; }
+
 protected:
 
 	UPROPERTY(Replicated, VisibleAnywhere, BlueprintReadOnly, Category = "Score")
@@ -37,8 +43,19 @@ protected:
 	UPROPERTY(Replicated)
 	TObjectPtr<UMaterialInterface> SkinMaterial;
 
+	UPROPERTY(ReplicatedUsing = OnRep_IsReady, BlueprintReadOnly, Category = "Lobby")
+	bool bIsReady = false;
+
+	/** 0 = Red, 1 = Blue, INDEX_NONE = no team (All vs All) */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Team")
+	int32 TeamIndex = INDEX_NONE;
+
+	UFUNCTION()
+	void OnRep_IsReady();
+	void HandleReadyChanged();
+
 private:
 
-
+	//na
 	
 };

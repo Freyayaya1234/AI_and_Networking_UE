@@ -10,6 +10,7 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnEliminationEvent, const FString&, KillerName, const FString&, VictimName);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPhaseChangedEvent, ESkirmishMatchPhase, NewPhase);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnLocalAmmoChangedEvent, int32, Ammo, int32, ReserveAmmo, bool, bIsReloading);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnLobbyChangedEvent);
 //DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLocalAmmoChangedEvent, int32, Ammo);
 
 
@@ -29,5 +30,8 @@ public:
 	// Local only - the ammo of the player on this machine
 	UPROPERTY(BlueprintAssignable, Category = "Events")
 	FOnLocalAmmoChangedEvent OnLocalAmmoChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Events")
+	FOnLobbyChangedEvent OnLobbyChanged;
 
 };

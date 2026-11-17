@@ -59,6 +59,13 @@ protected:
 
 	USkirmishSessionSubsystem* GetSkirmishSession() const;
 
+	/** Console : Ready (switches between ready and not ready) */
+	UFUNCTION(Exec)
+	void Ready();
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetReady(bool bReady);
+
 	/** Gameplay initialization */
 	virtual void BeginPlay() override;
 

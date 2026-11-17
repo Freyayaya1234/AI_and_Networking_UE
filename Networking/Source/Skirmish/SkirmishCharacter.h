@@ -71,6 +71,12 @@ public:
 	/** Server only. */
 	void SetSkinMaterial(UMaterialInterface* NewMaterial);
 
+	void SetOutlineMaterial(UMaterialInterface* NewMaterial);
+
+	/** Team outline, drawn over the mesh as an Overlay Material (works with any mesh) */
+	UPROPERTY(ReplicatedUsing = OnRep_OutlineMaterial)
+	TObjectPtr<UMaterialInterface> OutlineMaterial;
+
 	virtual void Destroyed() override;
 
 	// IWeaponHolder
@@ -213,7 +219,12 @@ protected:
 	UFUNCTION()
 	void OnRep_SkinMaterial();
 
+	UFUNCTION()
+	void OnRep_OutlineMaterial();
+
 	void ApplySkin();
+
+	void ApplyOutline();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Weapon")
 	TArray<TSubclassOf<ASkirmishWeapon>> DefaultWeapons;

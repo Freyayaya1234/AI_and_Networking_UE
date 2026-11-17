@@ -9,6 +9,8 @@
 #include "Blueprint/UserWidget.h"
 #include "Skirmish.h"
 #include "Widgets/Input/SVirtualJoystick.h"
+#include "SkirmishPlayerState.h"
+#include "Core/SkirmishLobbyGameMode.h"
 
 void ASkirmishPlayerController::BeginPlay()
 {
@@ -106,6 +108,32 @@ void ASkirmishPlayerController::JoinGame(int32 Index)
 	if (SkirmishSession)
 	{
 		SkirmishSession->JoinGame(Index);
+	}
+}
+
+void ASkirmishPlayerController::Ready()
+{
+	ASkirmishPlayerState* SkirmishPlayerState = GetPlayerState<ASkirmishPlayerState>();
+	if (SkirmishPlayerState)
+	{
+		ServerSetReady(!SkirmishPlayerState->IsReady());
+	}
+}
+
+void ASkirmishPlayerController::ServerSetReady_Implementation(bool bReady)
+{
+	ASkirmishPlayerState* SkirmishPlayerState = GetPlayerState<ASkirmishPlayerState>();
+	if (!SkirmishPlayerState)
+	{
+		return;
+	}
+	SkirmishPlayerState->SetReady(bReady);
+	UWorld* World = GetWorld();
+
+	ASkirmishLobbyGameMode* LobbyGameMode = World ? World->GetAuthGameMode<ASkirmishLobbyGameMode>() : nullptr;
+	if (LobbyGameMode)
+	{
+		LobbyGameMode->PlayerReadyChanged();
 	}
 }
 

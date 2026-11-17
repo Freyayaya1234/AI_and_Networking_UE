@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameStateBase.h"
+#include "Core/SkirmishTypes.h"
 #include "SkirmishGameState.generated.h"
 
 UENUM(BlueprintType)
@@ -47,6 +48,19 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Match")
 	FString GetScoreboardText() const;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	ESkirmishGameType GameType = ESkirmishGameType::AllVsAll;
+
+	/** Kills per team : [0] Red, [1] Blue */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	TArray<int32> TeamScores;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	int32 WinningTeam = INDEX_NONE;
+
+	bool IsTeamGame() const { return GameType == ESkirmishGameType::Team; }
+	static FString GetTeamName(int32 TeamIndex);
 
 protected:
 	

@@ -2,6 +2,7 @@
 
 #include "SkirmishGameMode.h"
 #include "SkirmishCharacter.h"
+#include "Kismet/GameplayStatics.h"
 #include "SkirmishPlayerState.h"
 
 ASkirmishGameMode::ASkirmishGameMode()
@@ -9,6 +10,7 @@ ASkirmishGameMode::ASkirmishGameMode()
 	// In ASkirmishGameMode::ASkirmishGameMode()
 	PlayerStateClass = ASkirmishPlayerState::StaticClass();
 	GameStateClass = ASkirmishGameState::StaticClass();
+	bUseSeamlessTravel = true;
 }
 
 void ASkirmishGameMode::BeginPlay()
@@ -17,6 +19,7 @@ void ASkirmishGameMode::BeginPlay()
 	EnterPhase(ESkirmishMatchPhase::Warmup);
 	GetWorldTimerManager().SetTimer(MatchTimer, this, &ASkirmishGameMode::TickMatchTimer, 1.f, true);
 }
+
 // ENTER : what happens when a phase starts
 void ASkirmishGameMode::EnterPhase(ESkirmishMatchPhase NewPhase)
 {
@@ -25,21 +28,23 @@ void ASkirmishGameMode::EnterPhase(ESkirmishMatchPhase NewPhase)
 	{
 		return;
 	}
+	
 	SkirmishGameState->SetPhase(NewPhase);
 	switch (NewPhase)
 	{
-	case ESkirmishMatchPhase::Warmup:
-		SkirmishGameState->Winner = nullptr;
-		SkirmishGameState->RemainingSeconds = WarmupTime;
-		break;
-	case ESkirmishMatchPhase::InProgress:
-		SkirmishGameState->RemainingSeconds = MatchTime;
-		break;
-	case ESkirmishMatchPhase::MatchOver:
-		SkirmishGameState->RemainingSeconds = MatchOverTime;
-		break;
+		case ESkirmishMatchPhase::Warmup:
+			SkirmishGameState->Winner = nullptr;
+			SkirmishGameState->RemainingSeconds = WarmupTime;
+			break;
+		case ESkirmishMatchPhase::InProgress:
+			SkirmishGameState->RemainingSeconds = MatchTime;
+			break;
+		case ESkirmishMatchPhase::MatchOver:
+			SkirmishGameState->RemainingSeconds = MatchOverTime;
+			break;
 	}
 }
+
 // LEAVE : what happens when a phase's timer runs out
 void ASkirmishGameMode::TickMatchTimer()
 {
@@ -48,18 +53,32 @@ void ASkirmishGameMode::TickMatchTimer()
 	{
 		return;
 	}
+	
 	SkirmishGameState->RemainingSeconds = FMath::Max(SkirmishGameState->RemainingSeconds - 1, 0);
 	if (SkirmishGameState->RemainingSeconds > 0)
 	{
 		return;
 	}
+	
 	switch (SkirmishGameState->GetPhase())
 	{
-	case ESkirmishMatchPhase::Warmup: EnterPhase(ESkirmishMatchPhase::InProgress); break;
-	case ESkirmishMatchPhase::InProgress: EndMatch(GetTopPlayer()); break;
-	case ESkirmishMatchPhase::MatchOver: ResetMatch(); break;
+		case ESkirmishMatchPhase::Warmup: EnterPhase(ESkirmishMatchPhase::InProgress); break;
+		case ESkirmishMatchPhase::InProgress:
+		{
+			if (IsTeamGame())
+			{
+				EndTeamMatch(GetLeadingTeam());
+			}
+			else
+			{
+				EndMatch(GetTopPlayer());
+			}
+			break;
+		}
+		case ESkirmishMatchPhase::MatchOver: ResetMatch(); break;
 	}
 }
+
 void ASkirmishGameMode::EndMatch(APlayerState* Winner)
 {
 	if (ASkirmishGameState* SkirmishGameState = GetGameState<ASkirmishGameState>())
@@ -113,6 +132,13 @@ void ASkirmishGameMode::ResetMatch()
 		}
 		RestartPlayer(PlayerController);
 	}
+
+	ASkirmishGameState* SkirmishGameState = GetGameState<ASkirmishGameState>();
+	if (SkirmishGameState)
+	{
+		SkirmishGameState->TeamScores.Init(0, 2);
+		SkirmishGameState->WinningTeam = INDEX_NONE;
+	}
 	EnterPhase(ESkirmishMatchPhase::Warmup);
 }
 
@@ -127,16 +153,29 @@ void ASkirmishGameMode::PlayerEliminated(APawn* Victim, AController* VictimContr
 		VictimState->AddDeath();
 	}
 
-	// No kill for eliminating yourself
-	if (KillerState && KillerState != VictimState)
+	ASkirmishGameState* SkirmishGameState = GetGameState<ASkirmishGameState>();
+	if (IsTeamGame())
 	{
-		KillerState->AddKill();
+		const bool bEnemyKill = KillerState && VictimState && KillerState != VictimState && KillerState->GetTeamIndex() != VictimState->GetTeamIndex();
+		if (bEnemyKill && SkirmishGameState && SkirmishGameState -> TeamScores.IsValidIndex(KillerState->GetTeamIndex()))
+		{
+			int32& TeamScore = SkirmishGameState->TeamScores[KillerState->GetTeamIndex()];
+			TeamScore++;
+			if (TeamScore >= TeamKillLimit)
+			{
+				EndTeamMatch(KillerState->GetTeamIndex());
+			}
+		}
+	}
+	
+	else if (KillerState && KillerState->GetKills() >= KillLimit)
+	{
+		EndMatch(KillerState);
 	}
 
 	UE_LOG(LogTemp, Warning, TEXT("%s : %d kills | %s : %d deaths"),
 	
 	KillerState ? *KillerState->GetPlayerName() : TEXT("None"), KillerState ? KillerState->GetKills() :0, VictimState ? *VictimState->GetPlayerName() : TEXT("None"), VictimState ? VictimState->GetDeaths() :0);
-
 	if (KillerState && KillerState->GetKills() >= KillLimit)
 	{
 		EndMatch(KillerState); //here maybe?
@@ -158,12 +197,11 @@ void ASkirmishGameMode::PlayerEliminated(APawn* Victim, AController* VictimContr
 		GetWorldTimerManager().SetTimer(RespawnTimer, RespawnDelegate, RespawnDelay, false);
 	}
 
-	if (ASkirmishGameState* SkirmishGameState = GetGameState<ASkirmishGameState>())
+	if (SkirmishGameState)
 	{
-		SkirmishGameState->MulticastElimination(
-			KillerState ? KillerState->GetPlayerName() : TEXT("World"),
-			VictimState ? VictimState->GetPlayerName() : TEXT("Unknown"));
+		SkirmishGameState->MulticastElimination(KillerState ? KillerState->GetPlayerName() : TEXT("World"), VictimState ? VictimState->GetPlayerName() : TEXT("Unknown"));
 	}
+
 }
 
 void ASkirmishGameMode::RespawnPlayer(TWeakObjectPtr<AController> Controller)
@@ -189,20 +227,124 @@ void ASkirmishGameMode::RespawnPlayer(TWeakObjectPtr<AController> Controller)
 //	}
 //}
 
-void ASkirmishGameMode::PostLogin(APlayerController* NewPlayer)
+//void ASkirmishGameMode::PostLogin(APlayerController* NewPlayer)
+//{
+//	// Choose the colour BEFORE Super - Super::PostLogin spawns the first character
+//	ASkirmishPlayerState* PlayerState = NewPlayer ? NewPlayer->GetPlayerState<ASkirmishPlayerState>() : nullptr;
+//	if (PlayerState)
+//	{
+//		if (SkinMaterials.Num() > 0 && SkinMaterials[SkinCount % SkinMaterials.Num()])
+//		{
+//			PlayerState->SetSkinMaterial(SkinMaterials[SkinCount % SkinMaterials.Num()]);
+//			SkinCount++;
+//		}
+//	}
+//	
+// Super::PostLogin(NewPlayer);
+//}
+
+void ASkirmishGameMode::InitGame(const FString& MapName, const FString& Options, FString &ErrorMessage)
 {
-	// Choose the colour BEFORE Super - Super::PostLogin spawns the first character
-	ASkirmishPlayerState* PlayerState = NewPlayer ? NewPlayer->GetPlayerState<ASkirmishPlayerState>() :
-		nullptr;
-	if (PlayerState)
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	const int32 GameTypeValue = UGameplayStatics::GetIntOption(Options, TEXT("GameType"), static_cast<int32>(DefaultGameType));
+	GameType = GameTypeValue == static_cast<int32>(ESkirmishGameType::Team) ?ESkirmishGameType::Team : ESkirmishGameType::AllVsAll;
+	UE_LOG(LogTemp, Warning, TEXT("Game type : %s"), IsTeamGame() ? TEXT("Team") : TEXT("All vs All"));
+		
+	// The Game State already exists here - share the game type with every client
+	ASkirmishGameState * SkirmishGameState = GetGameState<ASkirmishGameState>();
+	if (SkirmishGameState)
 	{
-		if (SkinMaterials.Num() > 0 && SkinMaterials[SkinCount % SkinMaterials.Num()])
+		SkirmishGameState->GameType = GameType;
+		SkirmishGameState->TeamScores.Init(0, 2);
+		SkirmishGameState->WinningTeam = INDEX_NONE;
+	}
+}
+
+void ASkirmishGameMode::GenericPlayerInitialization(AController* NewPlayer)
+{
+	Super::GenericPlayerInitialization(NewPlayer);
+	ASkirmishPlayerState* SkirmishPlayerState = NewPlayer ? NewPlayer -> GetPlayerState<ASkirmishPlayerState>() : nullptr;
+	if (!SkirmishPlayerState)
+	{
+		return;
+	}
+	
+	if (IsTeamGame())
+	{
+		const int32 Team = PickTeam();
+		SkirmishPlayerState->SetTeamIndex(Team);
+		// The team shows as an outline, so the mesh keeps its own material
+		SkirmishPlayerState->SetSkinMaterial(nullptr);
+		return;
+	}
+	
+	// All vs All : the Week 4 colour per player
+	SkirmishPlayerState->SetTeamIndex(INDEX_NONE);
+	if (SkinMaterials.Num() > 0 && SkinMaterials[SkinCount % SkinMaterials.Num()])
+	{
+		SkirmishPlayerState->SetSkinMaterial(SkinMaterials[SkinCount % SkinMaterials.Num()]);
+		SkinCount++;
+	}
+}
+
+int32 ASkirmishGameMode::PickTeam() const
+{
+	int32 TeamSizes[2] = { 0, 0 };
+	if (GameState)
+	{
+		for (APlayerState* PlayerState : GameState->PlayerArray)
 		{
-			PlayerState->SetSkinMaterial(SkinMaterials[SkinCount % SkinMaterials.Num()]);
-			SkinCount++;
+			const ASkirmishPlayerState* SkirmishPlayerState = Cast<ASkirmishPlayerState>(PlayerState);
+			if (SkirmishPlayerState && (SkirmishPlayerState->GetTeamIndex() == 0 || SkirmishPlayerState->GetTeamIndex() == 1))
+			{
+				TeamSizes[SkirmishPlayerState->GetTeamIndex()]++;
+			}
 		}
 	}
-	Super::PostLogin(NewPlayer);
+	// Join the smaller team (Red when equal)
+	return TeamSizes[1] < TeamSizes[0] ? 1 : 0;
+}
+
+bool ASkirmishGameMode::CanDamage(AController* InstigatorController, AController* VictimController) const
+{
+	if (!IsTeamGame() || !InstigatorController || !VictimController || InstigatorController ==
+		VictimController)
+	{
+		return true;
+	}
+	
+	const ASkirmishPlayerState* InstigatorState = InstigatorController -> GetPlayerState<ASkirmishPlayerState>();
+	const ASkirmishPlayerState* VictimState = VictimController -> GetPlayerState<ASkirmishPlayerState>();
+	if (!InstigatorState || !VictimState)
+	{
+		return true;
+	}
+	
+	// No friendly fire
+	return InstigatorState->GetTeamIndex() != VictimState->GetTeamIndex();
+}
+
+int32 ASkirmishGameMode::GetLeadingTeam() const
+{
+	const ASkirmishGameState* SkirmishGameState = GetGameState<ASkirmishGameState>();
+	if (!SkirmishGameState || SkirmishGameState->TeamScores.Num() < 2 || SkirmishGameState -> TeamScores[0] == SkirmishGameState->TeamScores[1])
+	{
+		return INDEX_NONE; // Draw
+	}
+	
+	return SkirmishGameState->TeamScores[0] > SkirmishGameState->TeamScores[1] ? 0 : 1;
+}
+
+void ASkirmishGameMode::EndTeamMatch(int32 WinningTeam)
+{
+	ASkirmishGameState* SkirmishGameState = GetGameState<ASkirmishGameState>();
+	if (SkirmishGameState)
+	{
+		SkirmishGameState->WinningTeam = WinningTeam;
+	}
+	
+	EnterPhase(ESkirmishMatchPhase::MatchOver);
 }
 
 void ASkirmishGameMode::RestartPlayer(AController* NewPlayer)
@@ -220,5 +362,16 @@ void ASkirmishGameMode::RestartPlayer(AController* NewPlayer)
 	{
 		// Every new body gets the player's saved colour
 		SkirmishCharacter->SetSkinMaterial(PlayerState->GetSkinMaterial());
+		
+		// Team games get a Red or Blue outline, All vs All gets none
+		UMaterialInterface* OutlineMaterial = nullptr;
+		const int32 Team = PlayerState->GetTeamIndex();
+		
+		if (IsTeamGame() && TeamOutlineMaterials.IsValidIndex(Team))
+		{
+			OutlineMaterial = TeamOutlineMaterials[Team];
+		}
+
+		SkirmishCharacter->SetOutlineMaterial(OutlineMaterial);
 	}
 }
