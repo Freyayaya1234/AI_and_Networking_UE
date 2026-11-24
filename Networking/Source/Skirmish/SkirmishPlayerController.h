@@ -75,4 +75,11 @@ protected:
 	/** Returns true if the player should use UMG touch controls */
 	bool ShouldUseTouchControls() const;
 
+	/** Console : QuickMatch Team or QuickMatch AllVsAll */
+	UFUNCTION(Exec)
+	void QuickMatch(const FString& GameTypeName);
+
+	/** Console : LeaveGame */
+	UFUNCTION(Exec)
+	void LeaveGame();
 };

@@ -243,10 +243,17 @@ void USkirmishSessionSubsystem::HandleCreateSessionComplete(FName SessionName, b
 
 void USkirmishSessionSubsystem::FindGames()
 {
+	bQuickMatchPending = false;
+	StartSearch(false, ESkirmishGameType::AllVsAll);
+}
+
+void USkirmishSessionSubsystem::StartSearch(bool bFilterGameType, ESkirmishGameType GameType)
+{
 	IOnlineSessionPtr SessionInterface = GetSessionInterface();
 	if (!SessionInterface.IsValid() || !IsLoggedIn())
 	{
-		UE_LOG(LogTemp, Error, TEXT("FindGames : log in first"));
+		UE_LOG(LogTemp, Error, TEXT("Search : log in first"));
+		bQuickMatchPending = false;
 		OnSessionsFound.Broadcast(TArray<FSkirmishSessionResult>());
 		return;
 	}
@@ -255,13 +262,22 @@ void USkirmishSessionSubsystem::FindGames()
 	SessionSearch->MaxSearchResults = 20;
 	SessionSearch->bIsLanQuery = false;
 	SessionSearch->QuerySettings.Set(SEARCH_LOBBIES, true, EOnlineComparisonOp::Equals);
-	FindSessionsHandle = SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(FOnFindSessionsCompleteDelegate::CreateUObject(this, &USkirmishSessionSubsystem::HandleFindSessionsComplete));
 	
+	if (bFilterGameType)
+	{
+		// Only games that advertise the same SKIRMISHGAMETYPE value
+		SessionSearch->QuerySettings.Set(SkirmishGameTypeKey, static_cast<int32>(GameType),
+			EOnlineComparisonOp::Equals);
+	}
+
+	FindSessionsHandle = SessionInterface->AddOnFindSessionsCompleteDelegate_Handle(FOnFindSessionsCompleteDelegate::CreateUObject(this, &USkirmishSessionSubsystem::HandleFindSessionsComplete));
 	if (!SessionInterface->FindSessions(0, SessionSearch.ToSharedRef()))
 	{
 		SessionInterface->ClearOnFindSessionsCompleteDelegate_Handle(FindSessionsHandle);
+		bQuickMatchPending = false;
 		OnSessionsFound.Broadcast(TArray<FSkirmishSessionResult>());
 	}
+
 }
 
 void USkirmishSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
@@ -303,6 +319,11 @@ void USkirmishSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
 	
 	UE_LOG(LogTemp, Warning, TEXT("Found %d game(s)"), Results.Num());
 	OnSessionsFound.Broadcast(Results);
+
+	if (bQuickMatchPending)
+	{
+		FinishQuickMatch();
+	}
 }
 
 void USkirmishSessionSubsystem::JoinGame(int32 Index)
@@ -360,4 +381,49 @@ void USkirmishSessionSubsystem::HandleJoinSessionComplete(FName SessionName, EOn
 	{
 		PlayerController->ClientTravel(Address, ETravelType::TRAVEL_Absolute);
 	}
+}
+
+void USkirmishSessionSubsystem::QuickMatch(ESkirmishGameType GameType)
+{
+	bQuickMatchPending = true;
+	QuickMatchGameType = GameType;
+	StartSearch(true, GameType);
+}
+
+void USkirmishSessionSubsystem::FinishQuickMatch()
+{
+	bQuickMatchPending = false;
+	if (SessionSearch.IsValid())
+	{
+		for (int32 Index = 0; Index < SessionSearch->SearchResults.Num(); ++Index)
+		{
+			const FOnlineSessionSearchResult& SearchResult = SessionSearch -> SearchResults[Index];
+			const int32 GameTypeValue = GetGameTypeValue(SearchResult);
+
+			// Check the type again in case the filter was not applied
+			if (SearchResult.Session.NumOpenPublicConnections > 0 && GameTypeValue == static_cast<int32>(QuickMatchGameType))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Quick Match : joining %s"),*SearchResult.Session.OwningUserName);
+				JoinGame(Index);
+				return;
+			}
+		}
+	}
+	
+	UE_LOG(LogTemp, Warning, TEXT("Quick Match : no game found - hosting one"));
+	HostGame(QuickMatchGameType);
+}
+
+void USkirmishSessionSubsystem::LeaveGame()
+{
+	ClearSessionThen([this]()
+		{
+			UGameInstance* GameInstance = GetGameInstance();
+			if (GameInstance)
+			{
+				// Client : travels back to the Game Default Map (Lvl_MainMenu)
+				// Host : also sends every client back to their main menu
+				GameInstance->ReturnToMainMenu();
+			}
+		});
 }

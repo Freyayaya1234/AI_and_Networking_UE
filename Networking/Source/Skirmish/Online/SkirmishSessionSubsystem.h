@@ -55,6 +55,14 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Online")
 	FOnSkirmishSessionAction OnJoinComplete;
 
+	/** Joins a game of this type with a free slot, or hosts one */
+	UFUNCTION(BlueprintCallable, Category = "Online")
+	void QuickMatch(ESkirmishGameType GameType);
+
+	/** Leaves the session and returns to the main menu (the host takes everyone back) */
+	UFUNCTION(BlueprintCallable, Category = "Online")
+	void LeaveGame();
+
 
 private:
 
@@ -87,4 +95,12 @@ private:
 
 	/** Where the host goes after creating the session */
 	const FString HostMapPath = TEXT("/Game/Maps/Lvl_Lobby");
+
+	/** Starts a search, optionally only for one game type */
+	void StartSearch(bool bFilterGameType, ESkirmishGameType GameType);
+	
+	void FinishQuickMatch();
+
+	bool bQuickMatchPending = false;
+	ESkirmishGameType QuickMatchGameType = ESkirmishGameType::AllVsAll;
 };

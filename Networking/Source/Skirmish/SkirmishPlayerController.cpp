@@ -137,6 +137,25 @@ void ASkirmishPlayerController::ServerSetReady_Implementation(bool bReady)
 	}
 }
 
+void ASkirmishPlayerController::QuickMatch(const FString& GameTypeName)
+{
+	USkirmishSessionSubsystem* SkirmishSession = GetSkirmishSession();
+	if (SkirmishSession)
+	{
+		const bool bTeam = GameTypeName.Equals(TEXT("Team"), ESearchCase::IgnoreCase);
+		SkirmishSession->QuickMatch(bTeam ? ESkirmishGameType::Team :ESkirmishGameType::AllVsAll);
+	}
+}
+
+void ASkirmishPlayerController::LeaveGame()
+{
+	USkirmishSessionSubsystem* SkirmishSession = GetSkirmishSession();
+	if (SkirmishSession)
+	{
+		SkirmishSession->LeaveGame();
+	}
+}
+
 bool ASkirmishPlayerController::ShouldUseTouchControls() const
 {
 	// are we on a mobile platform? Should we force touch?
