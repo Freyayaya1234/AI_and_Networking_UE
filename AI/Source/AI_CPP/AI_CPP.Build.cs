@@ -20,9 +20,9 @@ public class AI_CPP : ModuleRules
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"GameplayTags",
-			"GameplayBehavioursModule",
-			"GameplayBehaviourSmartObjectsModule",
 			"SmartObjectsModule",
+			"GameplayBehaviorsModule", //American english here!
+			"GameplayBehaviorSmartObjectsModule",
 			"UMG",
 			"Slate"
 		});
