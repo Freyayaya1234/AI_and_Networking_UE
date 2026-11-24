@@ -19,6 +19,10 @@ public class AI_CPP : ModuleRules
 			"GameplayTasks",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
+			"GameplayTags",
+			"GameplayBehavioursModule",
+			"GameplayBehaviourSmartObjectsModule",
+			"SmartObjectsModule",
 			"UMG",
 			"Slate"
 		});

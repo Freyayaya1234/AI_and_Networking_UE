@@ -26,8 +26,8 @@ ASkirmishBotController::ASkirmishBotController()
 	SightConfig = CreateDefaultSubobject<UAISenseConfig_Sight>(TEXT("SightConfig"));
 	if (IsValid(SightConfig))
 	{
-		SightConfig->SightRadius = 2500.f;
-		SightConfig->LoseSightRadius = 3000.f;
+		SightConfig->SightRadius = 2500.f; //2500
+		SightConfig->LoseSightRadius = 3000.f; //3000
 		SightConfig->PeripheralVisionAngleDegrees = 70.f;
 		
 		// Arena : everyone is a target
