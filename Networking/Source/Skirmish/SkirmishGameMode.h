@@ -36,6 +36,8 @@ public:
 	/** Friendly fire check, asked by the character before taking damage */
 	bool CanDamage(AController* InstigatorController, AController* VictimController) const;
 
+	virtual void Logout(AController* Exiting) override;
+
 protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Players")
@@ -66,6 +68,10 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Match")
 	int32 TeamKillLimit = 20;
+
+	/** The warmup waits until this many players have joined */
+	UPROPERTY(EditDefaultsOnly, Category = "Match")
+	int32 MinPlayersToStart = 2;
 
 private:
 

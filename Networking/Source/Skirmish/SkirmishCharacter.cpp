@@ -25,6 +25,14 @@ void ASkirmishCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	USkeletalMeshComponent* CharacterMesh = GetMesh(); // A custom character is set : hide the mannequin that drives it
+	if (CharacterMesh && VisualMesh && VisualMesh->GetSkeletalMeshAsset())
+	{
+		CharacterMesh->SetVisibility(false);
+		// Copy the mannequin's pose only after it has been updated this frame
+		VisualMesh->AddTickPrerequisiteComponent(CharacterMesh);
+	}
+
 	if (HasAuthority())
 	{
 		UE_LOG(LogTemp, Warning, TEXT("%s : BeginPlay on SERVER"), *GetName());
@@ -74,11 +82,13 @@ void ASkirmishCharacter::GiveWeapon(TSubclassOf<ASkirmishWeapon> WeaponClass)
 		CurrentWeapon->Destroy();
 		CurrentWeapon = nullptr;
 	}
+
 	FActorSpawnParameters Params;
 	Params.Owner = this;
 	Params.Instigator = this;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ASkirmishWeapon* NewWeapon = World->SpawnActor<ASkirmishWeapon>(WeaponClass, GetActorTransform(), Params);
+	
 	if (!NewWeapon)
 	{
 		return;
@@ -186,22 +196,17 @@ void ASkirmishCharacter::OnRep_CurrentWeapon()
 
 void ASkirmishCharacter::AttachWeapon()
 {
-	USkeletalMeshComponent* CharacterMesh = GetMesh();
-	if (!CurrentWeapon || !CharacterMesh)
+	USkeletalMeshComponent* DisplayMesh = GetDisplayMesh();
+	if (!CurrentWeapon || !DisplayMesh)
 	{
 		return;
 	}
-	CurrentWeapon->AttachToComponent(CharacterMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponSocketName);
 	
-	// Show the new weapon's ammo (only does something for the local player)
+	CurrentWeapon->AttachToComponent(DisplayMesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, WeaponSocketName);
 	CurrentWeapon->NotifyAmmoChanged();
-
-	// AddUniqueDynamic - AttachWeapon can run more than once for the same weapon
 	CurrentWeapon->OnWeaponFired.AddUniqueDynamic(this, &ASkirmishCharacter::PlayFireAnimation);
-
 	CurrentWeapon->OnReloadStarted.AddUniqueDynamic(this, &ASkirmishCharacter::PlayReloadAnimation);
 	
-	// AttachWeapon runs on every machine whenever a weapon is equipped
 	PlayWeaponMontage(CurrentWeapon->GetEquipMontage());
 }
 
@@ -216,6 +221,7 @@ void ASkirmishCharacter::PlayFireAnimation()
 
 void ASkirmishCharacter::PlayWeaponMontage(UAnimMontage* Montage)
 {
+	// Montages play on the hidden mannequin - the VisualMesh copies its pose
 	USkeletalMeshComponent* CharacterMesh = GetMesh();
 	if (!Montage || !CharacterMesh)
 	{
@@ -276,11 +282,13 @@ void ASkirmishCharacter::OnRep_SkinMaterial()
 	ApplySkin();
 }
 
+
 void ASkirmishCharacter::ApplySkin()
 {
-	if (SkinMaterial)
+	USkeletalMeshComponent* DisplayMesh = GetDisplayMesh();
+	if (SkinMaterial && DisplayMesh)
 	{
-		GetMesh()->SetMaterial(0, SkinMaterial);
+		DisplayMesh->SetMaterial(0, SkinMaterial);
 	}
 }
 
@@ -302,14 +310,23 @@ void ASkirmishCharacter::OnRep_OutlineMaterial()
 
 void ASkirmishCharacter::ApplyOutline()
 {
-	USkeletalMeshComponent* SkeletalMesh = GetMesh();
-	if (!SkeletalMesh)
+	USkeletalMeshComponent* DisplayMesh = GetDisplayMesh();
+	if (!DisplayMesh)
 	{
 		return;
 	}
 	
 	// Null removes the outline (All vs All)
-	SkeletalMesh->SetOverlayMaterial(OutlineMaterial);
+	DisplayMesh->SetOverlayMaterial(OutlineMaterial);
+}
+
+USkeletalMeshComponent* ASkirmishCharacter::GetDisplayMesh() const
+{
+	if (VisualMesh && VisualMesh->GetSkeletalMeshAsset())
+	{
+		return VisualMesh;
+	}
+	return GetMesh();
 }
 
 ASkirmishCharacter::ASkirmishCharacter()
@@ -378,6 +395,25 @@ ASkirmishCharacter::ASkirmishCharacter()
 	{
 		CameraBoom->TargetArmLength = 250.f;
 		CameraBoom->SocketOffset = FVector(0.f, 60.f, 60.f);
+	}
+
+	USkeletalMeshComponent* CharacterMesh = GetMesh();
+	if (CharacterMesh)
+	{
+		// The hidden mannequin must keep updating its bones, or there is no pose to copy
+		CharacterMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	}
+
+	VisualMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("VisualMesh"));
+	if (VisualMesh && CharacterMesh)
+	{
+		VisualMesh->SetupAttachment(CharacterMesh);
+		
+		// Hits are still checked against the capsule and the mannequin
+		VisualMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		
+		// The weapon is attached to this mesh, so the server needs it animated too
+		VisualMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	}
 
 	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
@@ -754,10 +790,12 @@ void ASkirmishCharacter::HandleDeath()
 		Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 	
-	if (USkeletalMeshComponent* CharacterMesh = GetMesh())
+	USkeletalMeshComponent* DisplayMesh = GetDisplayMesh();
+	// Physics on a server nobody can see is wasted work
+	if (DisplayMesh && GetNetMode() != NM_DedicatedServer)
 	{
-		CharacterMesh->SetCollisionProfileName(TEXT("Ragdoll"));
-		CharacterMesh->SetSimulatePhysics(true);
+		DisplayMesh->SetCollisionProfileName(TEXT("Ragdoll"));
+		DisplayMesh->SetSimulatePhysics(true);
 	}
 	
 	if (StatusLabel)

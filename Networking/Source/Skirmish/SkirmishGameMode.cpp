@@ -53,6 +53,16 @@ void ASkirmishGameMode::TickMatchTimer()
 	{
 		return;
 	}
+
+	// A dedicated server starts empty - hold the warmup until enough players have joined
+	const bool bWaiting = SkirmishGameState->GetPhase() == ESkirmishMatchPhase::Warmup && GetNumPlayers() < MinPlayersToStart;
+
+	SkirmishGameState->bWaitingForPlayers = bWaiting;
+	if (bWaiting)
+	{
+		SkirmishGameState->RemainingSeconds = WarmupTime;
+		return;
+	}
 	
 	SkirmishGameState->RemainingSeconds = FMath::Max(SkirmishGameState->RemainingSeconds - 1, 0);
 	if (SkirmishGameState->RemainingSeconds > 0)
@@ -374,4 +384,24 @@ void ASkirmishGameMode::RestartPlayer(AController* NewPlayer)
 
 		SkirmishCharacter->SetOutlineMaterial(OutlineMaterial);
 	}
+}
+
+void ASkirmishGameMode::Logout(AController* Exiting)
+{
+	Super::Logout(Exiting);
+	// Everyone has left - get the server ready for the next players
+	if (GetNumPlayers() > 0)
+	{
+		return;
+	}
+
+	ASkirmishGameState* SkirmishGameState = GetGameState<ASkirmishGameState>();
+	if (SkirmishGameState)
+	{
+		SkirmishGameState->TeamScores.Init(0, 2);
+		SkirmishGameState->WinningTeam = INDEX_NONE;
+	}
+
+	SkinCount = 0;
+	EnterPhase(ESkirmishMatchPhase::Warmup);
 }

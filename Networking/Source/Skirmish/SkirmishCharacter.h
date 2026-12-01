@@ -37,6 +37,10 @@ class ASkirmishCharacter : public ACharacter, public IPickupReceiver, public IWe
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
 
+	/** The visible character - copies the hidden mannequin's pose every frame */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<USkeletalMeshComponent> VisualMesh;
+
 public:
 
 	/** Constructor */
@@ -110,6 +114,9 @@ public:
 
 	/** Server only */
 	void GiveWeapon(TSubclassOf<ASkirmishWeapon> WeaponClass);
+
+	/** The mesh players see : the custom character if one is set, otherwise the mannequin */
+	USkeletalMeshComponent* GetDisplayMesh() const;
 
 protected:
 

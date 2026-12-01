@@ -59,6 +59,9 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
 	int32 WinningTeam = INDEX_NONE;
 
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Match")
+	bool bWaitingForPlayers = false;
+
 	bool IsTeamGame() const { return GameType == ESkirmishGameType::Team; }
 	static FString GetTeamName(int32 TeamIndex);
 

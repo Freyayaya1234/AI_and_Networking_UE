@@ -215,6 +215,12 @@ void ASkirmishWeapon::Fire(const FVector& AimTarget, bool bAiming)
 
 void ASkirmishWeapon::MulticastFireEffects_Implementation(FVector_NetQuantize TraceEnd, bool bHit)
 {
+	// A dedicated server has no screen or speakers - skip the cosmetics
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	
 	UWorld* World = GetWorld();
 	if (!World || !Muzzle)
 	{
